@@ -1,44 +1,109 @@
 pipeline {
   agent any
-  options { timestamps(); disableConcurrentBuilds() }
-  parameters {
-    booleanParam(name: 'ENABLE_SONAR', defaultValue: false, description: 'Enable after Sonar setup')
-    booleanParam(name: 'ENABLE_DEPLOY', defaultValue: false, description: 'Enable only after local Compose smoke tests')
+
+  tools {
+    jdk 'JDK21'
+    maven 'maven'
   }
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+  }
+
+  parameters {
+    booleanParam(name: 'ENABLE_SONAR', defaultValue: false, description: 'Enable after Jenkins/SonarQube credentials and webhook are configured')
+    booleanParam(name: 'ENABLE_DEPLOY', defaultValue: false, description: 'Enable only after branch protection and private environment checks')
+  }
+
   stages {
-    stage('Checkout') { steps { checkout scm } }
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Verify CI tools') {
+      steps {
+        bat 'java -version'
+        bat 'mvn -version'
+        bat 'python --version'
+        bat 'node --version'
+        bat 'npm --version'
+      }
+    }
+
     stage('Java build and tests') {
-      steps { script { if (isUnix()) sh 'mvn -B -ntp clean verify'; else bat 'mvn -B -ntp clean verify' } }
+      steps {
+        bat 'mvn -B -ntp clean verify'
+      }
     }
+
     stage('FastAPI tests') {
-      steps { dir('ai-inference') { script {
-        if (isUnix()) sh 'python3 -m pip install -r requirements-dev.txt && python3 -m pytest -q'
-        else bat 'python -m pip install -r requirements-dev.txt && python -m pytest -q'
-      } } }
+      steps {
+        dir('ai-inference') {
+          bat 'python -m venv .venv'
+          bat '.venv\\Scripts\\python.exe -m pip install -r requirements-dev.txt'
+          bat '.venv\\Scripts\\python.exe -m pytest -q'
+        }
+      }
     }
-    stage('Frontend build') {
-      steps { dir('frontend') { script {
-        if (isUnix()) sh 'npm install --no-audit --no-fund && npm run build'
-        else bat 'npm install --no-audit --no-fund && npm run build'
-      } } }
+
+    stage('Frontend build and audit') {
+      steps {
+        dir('frontend') {
+          bat 'npm ci --no-audit --no-fund'
+          bat 'npm run build'
+          bat 'npm audit --audit-level=high'
+        }
+      }
     }
+
     stage('SonarQube analysis') {
-      when { expression { params.ENABLE_SONAR } }
-      steps { withSonarQubeEnv('EnergyTwin-SonarQube') { script {
-        if (isUnix()) sh 'mvn -B -ntp sonar:sonar -Dsonar.projectKey=energytwin-smart'
-        else bat 'mvn -B -ntp sonar:sonar -Dsonar.projectKey=energytwin-smart'
-      } } }
+      when {
+        expression { return params.ENABLE_SONAR }
+      }
+      steps {
+        withSonarQubeEnv('EnergyTwin-SonarQube') {
+          bat 'mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=energytwin-smart'
+        }
+      }
     }
+
     stage('Quality Gate') {
-      when { expression { params.ENABLE_SONAR } }
-      steps { timeout(time: 15, unit: 'MINUTES') { waitForQualityGate abortPipeline: true } }
+      when {
+        expression { return params.ENABLE_SONAR }
+      }
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+          waitForQualityGate abortPipeline: true
+        }
+      }
     }
-    stage('Local Compose deploy') {
-      when { allOf { expression { params.ENABLE_DEPLOY }; anyOf { branch 'main'; branch 'develop' } } }
-      steps { script {
-        if (isUnix()) sh 'docker compose --env-file .env up -d --build'
-        else bat 'docker compose --env-file .env up -d --build'
-      } }
+
+    stage('Local Docker Compose deployment') {
+      when {
+        allOf {
+          expression { return params.ENABLE_DEPLOY }
+          anyOf {
+            branch 'main'
+            branch 'develop'
+          }
+        }
+      }
+      steps {
+        echo 'Deploys only on approved integration branches, with local .env provisioned outside Git'
+        bat 'docker compose --env-file .env up -d --build'
+      }
+    }
+  }
+
+  post {
+    success {
+      echo 'ENERGYTWIN CI PIPELINE PASSED'
+    }
+    failure {
+      echo 'ENERGYTWIN CI PIPELINE FAILED — check the failing stage before merging'
     }
   }
 }
