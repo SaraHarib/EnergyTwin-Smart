@@ -1,0 +1,1 @@
+export default function Home(){return <main><h1>EnergyTwin Smart</h1><p>Sprint 0 — socle microservices</p><p>Meter Service · Forecast Service · Threshold Service · FastAPI</p><p>Modèles scientifiques non encore installés. Seule la baseline Persistence est disponible directement sur FastAPI.</p></main>}

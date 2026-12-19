@@ -1,0 +1,1 @@
+{"name":"energytwin-frontend","private":true,"version":"0.1.0","scripts":{"dev":"next dev","build":"next build","start":"next start -H 0.0.0.0"},"dependencies":{"next":"16.0.0","react":"19.2.0","react-dom":"19.2.0"},"devDependencies":{"typescript":"5.8.3","@types/node":"22.15.3","@types/react":"19.1.2","@types/react-dom":"19.1.2"}}
