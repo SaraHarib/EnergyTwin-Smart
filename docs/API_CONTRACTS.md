@@ -1,6 +1,6 @@
-# EnergyTwin REST contracts — Sprint 0
+﻿# EnergyTwin REST contracts â€” Sprint 0
 
-All public URLs go through the Gateway on http://localhost:8080.
+All public URLs go through the Gateway on http://localhost:8090.
 
 - `GET /api/v1/meters` returns `{"meters":[],"status":"FOUNDATION_ONLY"}`.
 - `GET /api/v1/forecasts` returns `{"forecasts":[],"status":"FOUNDATION_ONLY"}`.
@@ -16,3 +16,4 @@ All public URLs go through the Gateway on http://localhost:8080.
 - This is not the historical 26-value API contract. For scientific deployments use versioned, exact model-specific preprocessing, model artifact and window.
 - Hours use UTC start timestamps, consumption uses kWh; no access to future observations.
 - Individual services may not query another service's private DB. Meter ingestion, versioned prediction persistence and causal alert feedback are Sprint 1 tasks, NOT implemented in Sprint 0.
+

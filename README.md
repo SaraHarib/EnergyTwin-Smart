@@ -1,8 +1,8 @@
-# EnergyTwin Smart — Microservices
+﻿# EnergyTwin Smart â€” Microservices
 
-Java 21 · Spring Boot 4.0.11 · Spring Cloud 2025.1.6 · FastAPI · PostgreSQL · Next.js · Docker Compose · Jenkins/SonarQube.
+Java 21 Â· Spring Boot 4.0.11 Â· Spring Cloud 2025.1.6 Â· FastAPI Â· PostgreSQL Â· Next.js Â· Docker Compose Â· Jenkins/SonarQube.
 
-**Sprint 0 technical skeleton — NOT a completed application.**
+**Sprint 0 technical skeleton â€” NOT a completed application.**
 
 | Module | Owner | Scope now |
 |---|---|---|
@@ -15,8 +15,9 @@ Java 21 · Spring Boot 4.0.11 · Spring Cloud 2025.1.6 · FastAPI · PostgreSQL 
 
 See [setup instructions](docs/SETUP.md), [API contracts](docs/API_CONTRACTS.md), [Jenkins TP32](docs/JENKINS_SETUP.md) and [Codex working rules](AGENTS.md).
 
-Copy `.env.example` to `.env`, set a strong local PostgreSQL password, then run `docker compose --env-file .env up -d --build`. Test http://localhost:8080/actuator/health and http://localhost:3000.
+Copy `.env.example` to `.env`, set a strong local PostgreSQL password, then run `docker compose --env-file .env up -d --build`. Test http://localhost:8090/actuator/health and http://localhost:3000.
 
 The scientific notebook is a research record and does not itself install validated ML inference models. Spring endpoints are scaffolds for the team's separate development.
 
 **Not yet tested on the team's local environment.** Review Maven/npm/Python builds and Compose startup before merging into develop.
+
