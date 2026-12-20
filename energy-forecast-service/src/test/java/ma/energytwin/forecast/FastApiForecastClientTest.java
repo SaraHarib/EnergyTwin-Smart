@@ -2,6 +2,7 @@ package ma.energytwin.forecast;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpExchange;
@@ -69,7 +70,7 @@ class FastApiForecastClientTest {
 
         assertEquals(List.of(new FastApiForecastClient.Model("persistence-v1", true),
                         new FastApiForecastClient.Model("lstm-v4", false)),
-                new ForecastApi(client).models());
+                new ForecastApi(client, mock(ForecastHistory.class), mock(ForecastExecution.class)).models());
     }
 
     @Test

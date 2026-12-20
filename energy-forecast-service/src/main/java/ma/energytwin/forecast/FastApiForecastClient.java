@@ -1,5 +1,6 @@
 package ma.energytwin.forecast;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
@@ -62,7 +63,13 @@ class FastApiForecastClient {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI inference is unreachable", cause);
     }
 
-    record Model(String id, boolean available) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Model(String id, boolean available, String version, Integer lookback,
+                 @JsonProperty("submission_enabled") Boolean submissionEnabled) {
+        Model(String id, boolean available) {
+            this(id, available, null, null, null);
+        }
+    }
 
     private record ForecastRequest(
             @JsonProperty("model_id") String modelId,

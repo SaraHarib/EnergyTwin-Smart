@@ -1,0 +1,15 @@
+services:
+  ai-inference:
+    build:
+      context: .
+      dockerfile: ai-inference/app/forecast/Dockerfile.cpu
+    environment:
+      ENERGYTWIN_MODEL_DIR: /models
+    volumes:
+      - type: bind
+        source: ${ENERGYTWIN_LOCAL_MODELS:?Set ENERGYTWIN_LOCAL_MODELS to the private model directory}
+        target: /models
+        read_only: true
+  energy-forecast-service:
+    environment:
+      FORECAST_EXECUTION_ENABLED: "true"

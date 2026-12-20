@@ -1,22 +1,34 @@
 import Link from "next/link";
 import ForecastComparison from "../../components/forecasts/ForecastComparison";
+import ForecastForm from "../../components/forecasts/ForecastForm";
 import ForecastHistory from "../../components/forecasts/ForecastHistory";
 import MeterObservations from "../../components/forecasts/MeterObservations";
 import { modelName } from "../../components/forecasts/presentation";
-import { gatewayRequest, type ForecastList, type ForecastModel, type MeterPage } from "./gateway";
+import { gatewayRequest, utcDateStart, type ForecastComparisonResult, type ForecastList, type ForecastModel, type ForecastPageQuery, type MeterPage } from "./gateway";
 import styles from "./forecasts.module.css";
 
 export const metadata = { title: "Prévisions énergétiques | EnergyTwin Smart" };
 
-export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ page?: string; meter?: string; from?: string; to?: string; observationPage?: string }> }) {
+export default async function ForecastPage({ searchParams }: { searchParams: Promise<ForecastPageQuery> }) {
   const filters = await searchParams;
   const requestedPage = Number(filters.page ?? "1");
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const from = utcDateStart(filters.historyFrom);
+  const to = utcDateStart(filters.historyTo);
+  const invalidRange = Boolean((filters.historyFrom && !from) || (filters.historyTo && !to) || (from && to && from >= to));
+  const archiveFilters = new URLSearchParams();
+  if (typeof filters.historyMeter === "string" && filters.historyMeter) archiveFilters.set("meter_id", filters.historyMeter);
+  if (from) archiveFilters.set("from", from);
+  if (to) archiveFilters.set("to", to);
+  const historyQuery = new URLSearchParams(archiveFilters);
+  historyQuery.set("page", String(page - 1));
+  historyQuery.set("size", "12");
 
-  const [catalog, meterList, history] = await Promise.allSettled([
+  const [catalog, meterList, history, comparison] = await Promise.allSettled([
     gatewayRequest<ForecastModel[]>("/api/v1/forecasts/models"),
     gatewayRequest<MeterPage | { status: "FOUNDATION_ONLY" }>("/api/v1/meters"),
-    gatewayRequest<ForecastList>(`/api/v1/forecasts?page=${page - 1}&size=12`),
+    invalidRange ? undefined : gatewayRequest<ForecastList>(`/api/v1/forecasts?${historyQuery}`),
+    invalidRange ? undefined : gatewayRequest<ForecastComparisonResult[]>(`/api/v1/forecasts/compare?${archiveFilters}`),
   ]);
   const models = catalog.status === "fulfilled" ? catalog.value : [];
   const meters = meterList.status === "fulfilled" && "content" in meterList.value ? meterList.value.content : [];
@@ -33,8 +45,8 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
 
       <div className={styles.overview}>
         <section className={styles.panel} aria-labelledby="forecast-title">
-          <h2 id="forecast-title">Prévision indisponible</h2>
-          <p>Le lancement sera disponible après validation des poids LSTM et de leur prétraitement.</p>
+          <h2 id="forecast-title">Nouvelle prévision</h2>
+          <ForecastForm meters={meters} models={models.filter((model) => model.submission_enabled)} />
         </section>
 
         <section className={styles.panel} aria-labelledby="models-title">
@@ -57,8 +69,8 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       </div>
 
       <MeterObservations meters={meters} unavailable={meterUnavailable} filters={filters} />
-      <ForecastHistory runs={runs} page={page} />
-      <ForecastComparison forecasts={runs?.forecasts ?? []} />
+      <ForecastHistory runs={runs} page={page} meters={meters} filters={filters} invalidRange={invalidRange} />
+      <ForecastComparison results={comparison.status === "fulfilled" ? comparison.value : undefined} />
     </main>
   );
 }
