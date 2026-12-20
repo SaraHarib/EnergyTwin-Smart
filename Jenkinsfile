@@ -64,8 +64,14 @@ pipeline {
         expression { return params.ENABLE_SONAR }
       }
       steps {
-        withSonarQubeEnv('EnergyTwin-SonarQube') {
-          bat 'mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=energytwin-smart'
+        withSonarQubeEnv(installationName: 'EnergyTwin-SonarQube', credentialsId: 'sonarqube-energytwin-v2') {
+          withCredentials([string(credentialsId: 'sonarqube-energytwin-v2', variable: 'SONAR_TOKEN')]) {
+            // The Maven scanner reads SONAR_TOKEN. Do not put the secret on the command line.
+            bat '''@echo off
+powershell -NoProfile -NonInteractive -Command "$headers = @{ Authorization = 'Bearer ' + $env:SONAR_TOKEN }; $result = Invoke-RestMethod -Uri 'http://localhost:9999/api/authentication/validate' -Headers $headers; if ($result.valid -ne $true) { throw 'SonarQube authentication was rejected' }; Write-Output 'SonarQube authentication validated'"
+'''
+            bat 'mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar -Dsonar.projectKey=energytwin-smart'
+          }
         }
       }
     }
