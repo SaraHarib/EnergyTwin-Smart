@@ -1,0 +1,75 @@
+.dashboard {
+  --ink: #172b25;
+  --muted: #52655f;
+  --line: #d9e3de;
+  --green: #08624b;
+  --surface: #f1f7f3;
+  display: grid;
+  gap: 20px;
+  color: var(--ink);
+}
+
+.header {
+  padding: 30px clamp(20px, 5vw, 42px);
+  border-radius: 18px;
+  background: #15372d;
+  color: #f7fcf8;
+}
+
+.brand { color: #b9eed6; text-underline-offset: 4px; }
+.header h1 { margin: 18px 0 8px; font-size: clamp(1.9rem, 6vw, 3.1rem); letter-spacing: -0.045em; }
+.header p { margin: 0; color: #dceee6; }
+
+.overview { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
+.panel { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 14px; }
+.panel h2 { margin: 0 0 16px; font-size: 1.2rem; }
+.panel p { color: var(--muted); line-height: 1.5; }
+
+.filters { display: grid; grid-template-columns: minmax(140px, 1fr) repeat(2, minmax(125px, auto)) auto; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 6px; min-width: 0; font-size: 0.9rem; font-weight: 600; }
+.forecastForm { display: grid; gap: 12px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.forecastForm label { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.forecastForm :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 1px solid #9db0a7; border-radius: 8px; background: white; color: var(--ink); font: inherit; }
+.forecastForm button:disabled { color: #485b52; background: #dde9e2; cursor: default; }
+.filters select, .filters input { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; border: 1px solid #9db0a7; border-radius: 8px; background: white; color: var(--ink); font: inherit; }
+.button { justify-self: start; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--green); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.dashboard :focus-visible { outline: 2px solid #11805f; outline-offset: 3px; }
+
+.models { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.models li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.models li + li { border-top: 1px solid var(--line); }
+.models small { display: block; margin-top: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.available, .unavailable { flex-shrink: 0; padding: 5px 8px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+.available { background: #dbf4e7; color: #13513e; }
+.unavailable { background: #f0f2ef; color: #4b5952; }
+
+.tableOverflow { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
+.table caption { padding-bottom: 10px; color: var(--muted); text-align: left; }
+.table th, .table td { padding: 10px; border-bottom: 1px solid var(--line); }
+.table th { background: var(--surface); }
+.table td small { white-space: nowrap; color: var(--muted); }
+.pagination { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.pagination a { color: var(--green); text-underline-offset: 3px; }
+
+.chart { display: grid; gap: 12px; margin: 0; }
+.chart figcaption { color: var(--muted); }
+.barRow { display: grid; grid-template-columns: 74px 1fr minmax(60px, auto); align-items: center; gap: 10px; }
+.track { height: 12px; overflow: hidden; background: var(--surface); border-radius: 6px; }
+.observed, .predicted { height: 100%; border-radius: inherit; }
+.observed { background: #4567a7; }
+.predicted { background: #148063; }
+
+.observationFigure { margin: 20px 0 14px; }
+.observationFigure figcaption { color: var(--muted); margin-bottom: 8px; }
+.plot { display: flex; gap: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
+.scale { height: 130px; padding-right: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: end; white-space: nowrap; font-size: 0.8rem; color: var(--muted); }
+.columns { display: flex; flex: 1; overflow-x: auto; padding-bottom: 3px; }
+.column { display: grid; grid-template-rows: 130px auto; flex: 0 0 42px; gap: 5px; text-align: center; color: var(--muted); }
+.columnTrack { display: flex; justify-content: center; align-items: end; border-bottom: 1px solid #9db0a7; }
+.columnTrack > div { width: 22px; background: var(--green); border-radius: 4px 4px 0 0; }
+
+@media (max-width: 650px) {
+  .overview, .filters { grid-template-columns: 1fr; }
+  .panel { padding: 16px; }
+}
