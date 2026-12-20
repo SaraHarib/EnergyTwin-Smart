@@ -12,7 +12,7 @@ pipeline {
   }
 
   parameters {
-    booleanParam(name: 'ENABLE_SONAR', defaultValue: false, description: 'Enable after Jenkins/SonarQube credentials and webhook are configured')
+    booleanParam(name: 'ENABLE_SONAR', defaultValue: true, description: 'Enable after Jenkins/SonarQube credentials and webhook are configured')
     booleanParam(name: 'ENABLE_DEPLOY', defaultValue: false, description: 'Enable only after branch protection and private environment checks')
   }
 
