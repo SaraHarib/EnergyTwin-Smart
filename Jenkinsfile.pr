@@ -1,0 +1,57 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'JDK21'
+        maven 'maven'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Java build and tests') {
+            steps {
+                bat 'mvn -B -ntp clean verify'
+            }
+        }
+
+        stage('FastAPI tests') {
+            steps {
+                dir('ai-inference') {
+                    bat 'python -m venv .venv'
+                    bat '.venv\\Scripts\\python.exe -m pip install -r requirements-dev.txt'
+                    bat '.venv\\Scripts\\python.exe -m pytest -q'
+                }
+            }
+        }
+
+        stage('Frontend build and audit') {
+            steps {
+                dir('frontend') {
+                    bat 'npm ci --no-audit --no-fund'
+                    bat 'npm run build'
+                    bat 'npm audit --audit-level=high'
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'ENERGYTWIN PR CI PASSED'
+        }
+        failure {
+            echo 'ENERGYTWIN PR CI FAILED'
+        }
+    }
+}
