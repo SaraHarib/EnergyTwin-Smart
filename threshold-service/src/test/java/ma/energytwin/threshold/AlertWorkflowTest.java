@@ -20,12 +20,9 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 @SpringBootTest(properties = {
-    "spring.datasource.url=${THRESHOLD_TEST_DB_URL}",
-    "spring.datasource.username=${THRESHOLD_TEST_DB_USER}",
-    "spring.datasource.password=${THRESHOLD_TEST_DB_PASSWORD}",
     "spring.jpa.hibernate.ddl-auto=validate"
 })
-class AlertWorkflowTest {
+class AlertWorkflowTest extends ThresholdPostgresTestBase {
     @Autowired AlertService service;
     @Autowired AlertRuleRepository rules;
     @Autowired AlertRepository alerts;

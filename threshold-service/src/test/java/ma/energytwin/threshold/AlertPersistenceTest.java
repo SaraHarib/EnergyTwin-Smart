@@ -15,12 +15,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = {
-    "spring.datasource.url=${THRESHOLD_TEST_DB_URL}",
-    "spring.datasource.username=${THRESHOLD_TEST_DB_USER}",
-    "spring.datasource.password=${THRESHOLD_TEST_DB_PASSWORD}",
     "spring.jpa.hibernate.ddl-auto=validate"
 })
-class AlertPersistenceTest {
+class AlertPersistenceTest extends ThresholdPostgresTestBase {
     @Autowired AlertRuleRepository rules;
     @Autowired AlertRepository alerts;
     @Autowired AlertEventRepository events;
