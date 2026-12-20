@@ -51,6 +51,18 @@ class ForecastHistory {
              ORDER BY a.model_version, b.model_version
             """;
 
+    // Every SQL statement is static. Optional filters use typed bind parameters;
+    // no user-provided value can become part of the SQL syntax.
+    private static final String FILTER_SQL = """
+             WHERE (CAST(:meterId AS uuid) IS NULL OR r.meter_id = CAST(:meterId AS uuid))
+               AND (CAST(:from AS timestamptz) IS NULL OR r.forecast_for >= CAST(:from AS timestamptz))
+               AND (CAST(:to AS timestamptz) IS NULL OR r.forecast_for < CAST(:to AS timestamptz))
+            """;
+    private static final String COUNT_RUNS = "SELECT count(*) FROM forecast_runs r\n" + FILTER_SQL;
+    private static final String LIST_RUNS = SELECT_RUNS + FILTER_SQL
+            + " ORDER BY r.forecast_for DESC, r.issued_at DESC, r.id DESC LIMIT :size OFFSET :offset";
+    private static final String COMPARE_RUNS = SCORED_RUNS + FILTER_SQL + COMPARE_MODELS;
+
     private final JdbcClient jdbc;
 
     ForecastHistory(JdbcClient jdbc) {
@@ -59,11 +71,11 @@ class ForecastHistory {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page list(UUID meterId, Instant from, Instant to, int page, int size) {
-        var filter = filter(meterId, from, to);
-        long count = jdbc.sql("SELECT count(*) FROM forecast_runs r" + filter.conditions())
-                .params(filter.parameters()).query(Long.class).single();
-        var runs = jdbc.sql(SELECT_RUNS + filter.conditions() + " ORDER BY r.forecast_for DESC, r.issued_at DESC, r.id DESC LIMIT :size OFFSET :offset")
-                .params(filter.parameters()).param("size", size).param("offset", (long) page * size)
+        var parameters = filterParameters(meterId, from, to);
+        long count = jdbc.sql(COUNT_RUNS)
+                .params(parameters).query(Long.class).single();
+        var runs = jdbc.sql(LIST_RUNS)
+                .params(parameters).param("size", size).param("offset", (long) page * size)
                 .query(ForecastHistory::mapRun).list();
         return new Page(runs, page, size, count, Math.ceilDiv(count, size));
     }
@@ -79,29 +91,18 @@ class ForecastHistory {
     }
 
     public List<Comparison> compare(UUID meterId, Instant from, Instant to) {
-        var filter = filter(meterId, from, to);
-        return jdbc.sql(SCORED_RUNS + filter.conditions() + "\n" + COMPARE_MODELS)
-                .params(filter.parameters()).query((rs, rowNumber) -> new Comparison(rs.getLong("samples"),
+        var parameters = filterParameters(meterId, from, to);
+        return jdbc.sql(COMPARE_RUNS)
+                .params(parameters).query((rs, rowNumber) -> new Comparison(rs.getLong("samples"),
                         metrics(rs, "lstm-v4", "lstm"), metrics(rs, "attention-lstm-v4", "attention"))).list();
     }
 
-    private static Filter filter(UUID meterId, Instant from, Instant to) {
-        var conditions = new StringBuilder(" WHERE 1 = 1");
+    private static Map<String, Object> filterParameters(UUID meterId, Instant from, Instant to) {
         var parameters = new LinkedHashMap<String, Object>();
-        if (meterId != null) {
-            conditions.append(" AND r.meter_id = :meterId");
-            parameters.put("meterId", meterId);
-        }
-        if (from != null) {
-            conditions.append(" AND r.forecast_for >= :from");
-            parameters.put("from", from.atOffset(ZoneOffset.UTC));
-        }
-        if (to != null) {
-            conditions.append(" AND r.forecast_for < :to");
-            parameters.put("to", to.atOffset(ZoneOffset.UTC));
-        }
-
-        return new Filter(conditions.toString(), parameters);
+        parameters.put("meterId", meterId);
+        parameters.put("from", from == null ? null : from.atOffset(ZoneOffset.UTC));
+        parameters.put("to", to == null ? null : to.atOffset(ZoneOffset.UTC));
+        return parameters;
     }
 
     private static Metrics metrics(ResultSet rs, String id, String prefix) throws SQLException {
@@ -123,7 +124,7 @@ class ForecastHistory {
         return value == null ? null : value.toInstant();
     }
 
-    private record Filter(String conditions, Map<String, Object> parameters) {}
+
 
     record Comparison(@JsonProperty("sample_count") long sampleCount, Metrics lstm,
                       @JsonProperty("lstm_attention") Metrics lstmAttention) {}
