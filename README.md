@@ -74,6 +74,5 @@ Security and production hardening are not complete; do not expose the business s
 - [Local setup](docs/SETUP.md)
 - [API contracts](docs/API_CONTRACTS.md)
 - [Jenkins CI/CD setup (TP32)](docs/JENKINS_SETUP.md)
-- [Codex working rules](AGENTS.md)
 
 Team workflow: develop features on individual branches, open pull requests to `develop`, and keep `main` for stable presentation milestones.
