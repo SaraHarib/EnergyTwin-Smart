@@ -43,9 +43,14 @@ class FastApiForecastClient {
     }
 
     Prediction predict(String modelId, Instant forecastFor, List<Double> historyKwh) {
+        return predict(modelId, forecastFor, historyKwh, null);
+    }
+
+    Prediction predict(String modelId, Instant forecastFor, List<Double> historyKwh, Instant trainStartUtc) {
         try {
             return requireBody(client.post().uri("/v1/forecast")
-                    .body(new ForecastRequest(modelId, forecastFor.toString(), historyKwh))
+                    .body(new ForecastRequest(modelId, forecastFor.toString(), historyKwh,
+                            trainStartUtc == null ? null : trainStartUtc.toString()))
                     .retrieve().body(Prediction.class));
         } catch (ResourceAccessException exception) {
             throw unavailable(exception);
@@ -74,7 +79,8 @@ class FastApiForecastClient {
     private record ForecastRequest(
             @JsonProperty("model_id") String modelId,
             @JsonProperty("forecast_for") String forecastFor,
-            @JsonProperty("history_kwh") List<Double> historyKwh) {}
+            @JsonProperty("history_kwh") List<Double> historyKwh,
+            @JsonProperty("train_start_utc") String trainStartUtc) {}
 
     record Prediction(
             @JsonProperty("model_id") String modelId,

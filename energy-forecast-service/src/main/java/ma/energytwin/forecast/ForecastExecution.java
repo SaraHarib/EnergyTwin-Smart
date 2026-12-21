@@ -55,13 +55,18 @@ class ForecastExecution {
         var previous = history.findByRequestKey(request.requestKey());
         if (previous.isPresent()) return replay(request, previous.get());
         var model = profile(request.modelId());
-        var observations = meters.previousHours(request.meterId(), request.forecastFor(), model.lookback());
+        var observations = "global-lightgbm-v5".equals(model.id())
+                ? meters.globalHistory(request.meterId(), request.forecastFor())
+                : meters.previousHours(request.meterId(), request.forecastFor(), model.lookback());
         var input = observations.stream().map(row -> row.consumptionKwh().doubleValue()).toList();
         var started = System.nanoTime();
         BigDecimal prediction = null;
         String failure = null;
         try {
-            var response = inference.predict(request.modelId(), request.forecastFor(), input);
+            var response = "global-lightgbm-v5".equals(model.id())
+                    ? inference.predict(request.modelId(), request.forecastFor(), input,
+                            observations.getFirst().intervalStartUtc())
+                    : inference.predict(request.modelId(), request.forecastFor(), input);
             if (model.id().equals(response.modelId()) && model.version().equals(response.modelVersion())
                     && request.forecastFor().equals(response.forecastFor()) && response.predictionKwh() != null
                     && Double.isFinite(response.predictionKwh()) && response.predictionKwh() >= 0 && response.predictionKwh() < 99_999_999.999999
@@ -123,7 +128,9 @@ class ForecastExecution {
 
     private static boolean usable(FastApiForecastClient.Model model) {
         return model.available() && model.version() != null && !model.version().isBlank() && model.version().length() <= 50
-                && model.lookback() != null && List.of(12, 24, 48, 72).contains(model.lookback());
+                && model.lookback() != null
+                && (List.of(12, 24, 48, 72).contains(model.lookback())
+                    || ("global-lightgbm-v5".equals(model.id()) && model.lookback() == 1872));
     }
 
     private static String inputHash(List<MeterObservationsClient.Observation> observations) {

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from .forecast.registry import FAMILIES, configured_model
+from .forecast.global_lightgbm import configured_global
 
 app = FastAPI(title="EnergyTwin AI Inference — Foundation", version="0.1.0")
 
@@ -24,6 +25,7 @@ class ForecastRequest(BaseModel):
     model_id: str = Field(min_length=1)
     forecast_for: AwareDatetime
     history_kwh: list[Annotated[float, Field(ge=0, allow_inf_nan=False, strict=True)]] = Field(min_length=1)
+    train_start_utc: AwareDatetime | None = None
 
     @field_validator("forecast_for", mode="before")
     @classmethod
@@ -47,7 +49,9 @@ def models():
         if model:
             entry.update(version=model.version, lookback=model.lookback)
         entries.append(entry)
-    entries.append({"id": "global-lightgbm-v5", "available": False})
+    global_model = configured_global()
+    entries.append({"id": "global-lightgbm-v5", "available": global_model is not None,
+                    **({"version": global_model.version, "lookback": 1872} if global_model else {})})
     return entries
 
 
@@ -55,6 +59,17 @@ def models():
 def forecast(request: ForecastRequest):
     if request.model_id == "persistence-v1":
         version, prediction = "1.0.0", request.history_kwh[-1]
+    elif request.model_id == "global-lightgbm-v5":
+        model = configured_global()
+        if model is None:
+            raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_INSTALLED"})
+        if request.train_start_utc is None:
+            raise HTTPException(status_code=422, detail={"code": "MISSING_TRAIN_REFERENCE"})
+        try:
+            prediction = model.predict(request.forecast_for, request.history_kwh, request.train_start_utc)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail={"code": "INVALID_MODEL_INPUT"}) from error
+        version = model.version
     else:
         model = configured_model(request.model_id)
         if model is None:

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 /** Server-side, route-restricted proxy. Browser never reaches Docker-internal addresses. */
 export async function forwardMeterRequest(request: NextRequest, path: string[]): Promise<Response> {
   if (!Array.isArray(path) || path.some(segment => !/^[a-zA-Z0-9-]{1,80}$/.test(segment))) {
-    return Response.json({ error: "Chemin API invalide" }, { status: 400 });
+    return Response.json({ error: "Adresse demandée invalide" }, { status: 400 });
   }
   const gateway = (process.env.METER_GATEWAY_URL ||
     (process.env.NODE_ENV === "production" ? "http://api-gateway:8080" : "http://127.0.0.1:8090"))
@@ -43,7 +43,7 @@ export async function forwardMeterRequest(request: NextRequest, path: string[]):
     });
   } catch {
     return Response.json(
-      { error: "Service Meter indisponible. Vérifier le Gateway et Docker Compose." },
+      { error: "Les compteurs sont momentanément indisponibles. Réessayez plus tard." },
       { status: 503, headers: { "cache-control": "no-store" } },
     );
   }

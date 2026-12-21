@@ -11,7 +11,7 @@ export default function ForecastForm({ meters, models }: { meters: Meter[]; mode
   const [meter, selectMeter] = useState("");
   const [model, selectModel] = useState("");
   const [hour, selectHour] = useState("");
-  if (!models.length) return <p>Le lancement reste indisponible jusqu’à la validation des deux modèles.</p>;
+  if (!models.length) return <p>Les nouvelles prévisions seront proposées dès que les modèles seront prêts.</p>;
   if (!meters.length) return <p>Ajoute un compteur avec des mesures pour lancer une prévision.</p>;
 
   return (
