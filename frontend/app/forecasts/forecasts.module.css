@@ -73,3 +73,6 @@
   .overview, .filters { grid-template-columns: 1fr; }
   .panel { padding: 16px; }
 }
+
+/* EnergyTwin Thermal Gradients â€” Forecast workspace visual layer */
+.dashboard{--ink:#183b48;--muted:#6d8390;--line:#e3edef;--green:#059e98;--surface:#f4fbf9;gap:21px}.header{background:linear-gradient(105deg,#f9fffd 0%,#e5faf5 64%,#fff0e7 100%);border:1px solid #e0efec;border-radius:21px;color:#183b48;box-shadow:0 12px 33px rgba(21,78,84,.045)}.header p{color:#678591}.header h1{font-size:clamp(30px,3.7vw,43px);letter-spacing:-.05em}.brand{color:#078c87;font-weight:800}.overview{gap:18px}.panel{background:white;border:1px solid #e4edef;border-radius:19px;padding:25px;box-shadow:0 14px 34px rgba(26,78,87,.048)}.button{background:linear-gradient(100deg,#079d97,#29b8a8);border-radius:11px;box-shadow:0 7px 18px rgba(7,155,148,.14)}.plot{background:linear-gradient(120deg,#f3fffb,#fff8ef);border:1px solid #e8f0e9;border-radius:13px}.columnTrack>div{background:linear-gradient(180deg,#f47c67,#ffd18a 42%,#0daea1 95%);border-radius:6px 6px 0 0}.observed{background:linear-gradient(90deg,#039eac,#1bc3a7)}.predicted{background:linear-gradient(90deg,#ffbd71,#f07860)}.track{background:#f0f6f6}.available{background:#e1faf0;color:#087b67}.unavailable{background:#f1f4f4}.table th{background:#f6fbfa}

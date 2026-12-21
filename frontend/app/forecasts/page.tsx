@@ -40,7 +40,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       <header className={styles.header}>
         <Link href="/" className={styles.brand}>EnergyTwin Smart</Link>
         <h1>Prévisions énergétiques</h1>
-        <p>Consulte les mesures horaires en kWh et l’état des modèles.</p>
+        <p>Visualisez vos consommations et découvrez les prévisions disponibles.</p>
       </header>
 
       <div className={styles.overview}>
@@ -56,7 +56,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
               <ul className={styles.models}>
                 {models.map((model) => (
                   <li key={model.id}>
-                    <div><strong>{modelName(model.id)}</strong><small>{model.id}</small></div>
+                    <div><strong>{modelName(model.id)}</strong></div>
                     <span className={model.available ? styles.available : styles.unavailable}>
                       {model.available ? "Disponible" : "Indisponible"}
                     </span>

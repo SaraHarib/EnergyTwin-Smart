@@ -193,11 +193,11 @@ export default function MeterWorkspace() {
       <header className={styles.heading}>
         <div>
           <a href="/" className={styles.back}>← EnergyTwin Smart</a>
-          <p className={styles.eyebrow}>Pilotage énergétique · Meter Service</p>
+          <p className={styles.eyebrow}>SUIVI DES CONSOMMATIONS</p>
           <h1>Compteurs et consommation</h1>
           <p>Gérer les compteurs, importer les mesures horaires et explorer leur historique réel.</p>
         </div>
-        <span className={styles.status}>PostgreSQL · kWh · UTC</span>
+        <span className={styles.status}>Mesures en kWh · heures UTC</span>
       </header>
 
       {error ? <div role="alert" className={styles.alertError}>{error}</div> : null}
@@ -274,7 +274,7 @@ export default function MeterWorkspace() {
         <section className={styles.panel} aria-labelledby="history-title">
           <div className={styles.sectionHeading}>
             <h2 id="history-title">Historique des observations</h2>
-            <p>Valeurs enregistrées dans PostgreSQL, triées par heure décroissante.</p>
+            <p>Consommations enregistrées, des plus récentes aux plus anciennes.</p>
           </div>
           {loadingHistory ? <p className={styles.muted}>Chargement des mesures…</p> : null}
           <HourlyChart readings={history?.content ?? []} />

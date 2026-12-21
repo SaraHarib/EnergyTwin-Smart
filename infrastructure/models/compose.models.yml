@@ -1,0 +1,17 @@
+# Optional overlay: mount local accepted models only after they pass the local validation.
+# Use together with root compose.yml. Never check model files into Git.
+services:
+  ai-inference:
+    build:
+      context: .
+      dockerfile: infrastructure/models/Dockerfile.ai-cpu
+    environment:
+      ENERGYTWIN_MODEL_DIR: /models
+    volumes:
+      - type: bind
+        source: ${ENERGYTWIN_MODELS_HOST_DIR:?Configure a local absolute model path}
+        target: /models
+        read_only: true
+  energy-forecast-service:
+    environment:
+      FORECAST_EXECUTION_ENABLED: "true"

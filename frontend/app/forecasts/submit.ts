@@ -9,7 +9,7 @@ const errors: Partial<Record<number, string>> = {
   404: "Le compteur est introuvable.",
   409: "Cette clé de prévision correspond à une autre demande.",
   422: "Il manque des mesures horaires dans la fenêtre du modèle.",
-  503: "La prévision est indisponible. Vérifie l’état des modèles et du service.",
+  503: "La prévision est momentanément indisponible. Réessaie plus tard.",
 };
 
 export async function submitForecast(previous: ForecastSubmission, form: FormData): Promise<ForecastSubmission> {

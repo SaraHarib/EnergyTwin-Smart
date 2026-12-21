@@ -73,7 +73,7 @@ export default function ForecastHistory({ runs, page, filters, meters, invalidRa
                 <tr key={run.id}>
                   <td>{forecastHour(run.forecast_for)}</td>
                   <td>{run.issued_at ? forecastHour(run.issued_at) : "—"}</td>
-                  <td>{run.meter_id ?? "—"}</td>
+                  <td>{meters.find((meter) => meter.id === run.meter_id)?.displayName ?? "Autre compteur"}</td>
                   <td>{modelName(run.model_id)}{run.model_version && <small> v{run.model_version}</small>}</td>
                   <td>{measurement(run.predicted_kwh, "kWh")}</td>
                   <td>{measurement(run.actual_kwh, "kWh")}</td>

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 export async function forwardAlert(request: NextRequest, path: string[] = []): Promise<Response> {
   if (path.some(segment => !/^[a-zA-Z0-9-]{1,80}$/.test(segment))) {
-    return Response.json({ error: "Chemin API invalide" }, { status: 400 });
+    return Response.json({ error: "Adresse demandée invalide" }, { status: 400 });
   }
   const gateway = (process.env.ALERTS_GATEWAY_URL || process.env.METER_GATEWAY_URL ||
     (process.env.NODE_ENV === "production" ? "http://api-gateway:8080" : "http://127.0.0.1:8090")).replace(/\/$/, "");
@@ -24,7 +24,7 @@ export async function forwardAlert(request: NextRequest, path: string[] = []): P
       "content-type": upstream.headers.get("content-type") || "application/json", "cache-control": "no-store",
     } });
   } catch {
-    return Response.json({ error: "Threshold Service indisponible. Vérifiez le Gateway et le service." },
+    return Response.json({ error: "Les alertes sont momentanément indisponibles. Réessayez plus tard." },
       { status: 503, headers: { "cache-control": "no-store" } });
   }
 }

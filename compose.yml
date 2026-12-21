@@ -42,6 +42,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/threshold_db
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      METER_URL: http://meter-service:8081
+      FORECAST_URL: http://energy-forecast-service:8082
     depends_on: {postgres: {condition: service_healthy}}
   ai-inference:
     build: {context: ., dockerfile: ai-inference/Dockerfile}

@@ -120,7 +120,7 @@ export default function AlertsWorkspace() {
   };
   const evaluate = async (event: React.FormEvent) => {
     event.preventDefault(); setError(""); setNotice("");
-    if (!uuid.test(forecastId)) { setError("Saisissez un UUID de prévision valide."); return; }
+    if (!uuid.test(forecastId)) { setError("Saisissez une référence de prévision valide."); return; }
     setBusy(true);
     try {
       const result = await api<Evaluation>("/alerts/api/evaluate", { method: "POST", headers: { "content-type": "application/json" },
@@ -130,7 +130,7 @@ export default function AlertsWorkspace() {
       setNotice(`${outcome[result.outcome] || result.outcome}. ${result.evaluated_rules} règle(s) évaluée(s).`);
       setAlertPage(0); await loadAlerts();
     } catch (cause) { setError(cause instanceof ApiError && [404, 503].includes(cause.status)
-      ? `Prévision indisponible (${cause.status}). Le détail Forecast GET /api/v1/forecasts/{id} doit être publié par Houda.` : message(cause)); }
+      ? `Prévision indisponible (${cause.status}). Vérifiez la référence et réessayez lorsque la prévision est disponible.` : message(cause)); }
     finally { setBusy(false); }
   };
   const transition = async (target: "acknowledge" | "resolve") => {
@@ -149,36 +149,36 @@ export default function AlertsWorkspace() {
 
   return <main className={styles.workspace}>
     <header className={styles.heading}><div><a className={styles.back} href="/">← EnergyTwin Smart</a>
-      <p className={styles.eyebrow}>Pilotage énergétique · Threshold Service</p><h1>Alertes et seuils</h1>
+      <p className={styles.eyebrow}>SUIVI DES ALERTES</p><h1>Alertes et seuils</h1>
       <p>Gérer les seuils, évaluer les prévisions enregistrées et suivre les alertes.</p></div>
-      <span className={styles.statusPill}>PostgreSQL · kWh · UTC</span></header>
+      <span className={styles.statusPill}>Seuils en kWh · heures UTC</span></header>
     {error && <div role="alert" className={styles.error}>{error}</div>}
     {notice && <div role="status" className={styles.success}>{notice}</div>}
     <section className={styles.panel} aria-labelledby="rule-title"><div className={styles.sectionHeading}><h2 id="rule-title">Règles de seuil</h2>
       <p>Les alertes déjà détectées gardent le seuil et le modèle enregistrés au moment de leur création.</p></div>
-      <div className={styles.toolbar}><label>Compteur réel
+      <div className={styles.toolbar}><label>Compteur
         <select value={meterId} onChange={e => { setMeterId(e.target.value); setRulePage(0); setEditing(null); }} disabled={loading.meters}>
           <option value="">Tous les compteurs</option>{meters?.content.map(m => <option key={m.id} value={m.id}>{m.displayName} · {m.externalId}</option>)}
         </select></label><div className={styles.meterPaging}><span>{meters ? `${meters.totalElements} compteur(s)` : "Compteurs indisponibles"}</span>
           {pager(meterPage, meters?.totalPages || 0, setMeterPage)}</div></div>
       <form onSubmit={submitRule} className={styles.form}><label>Seuil horaire (kWh)<input inputMode="decimal" value={threshold} onChange={e => setThreshold(e.target.value.replace(",", "."))} placeholder="ex. 2.500000" required /></label>
-        <label>Comparaison<select value={comparison} onChange={e => setComparison(e.target.value as "GT" | "GTE")}><option value="GT">GT · strictement supérieur</option><option value="GTE">GTE · supérieur ou égal</option></select></label>
+        <label>Comparaison<select value={comparison} onChange={e => setComparison(e.target.value as "GT" | "GTE")}><option value="GT">Strictement supérieur à</option><option value="GTE">Supérieur ou égal à</option></select></label>
         <button disabled={busy || (!meterId && !editing)}>{editing ? `Enregistrer la version ${editing.version + 1}` : "Créer la règle"}</button>
         {editing && <button type="button" className={styles.secondary} onClick={() => { setEditing(null); setThreshold(""); }}>Annuler</button>}</form>
       {loading.rules ? <p className={styles.muted}>Chargement des règles…</p> : rules?.content.length === 0 ? <div className={styles.empty}>Aucune règle pour cette sélection.</div> : null}
-      <div className={styles.tableWrap}><table><thead><tr><th>Compteur</th><th>Seuil</th><th>Comparateur</th><th>État</th><th>Version</th><th>Actions</th></tr></thead><tbody>
-        {rules?.content.map(r => <tr key={r.id}><td>{meters?.content.find(m => m.id === r.meter_id)?.displayName || r.meter_id}</td>
-          <td>{amount(r.threshold_kwh)}</td><td>{r.comparison}</td><td><span className={r.active ? styles.enabled : styles.disabled}>{r.active ? "Active" : "Inactive"}</span></td><td>v{r.version}</td>
+      <div className={styles.tableWrap}><table><thead><tr><th>Compteur</th><th>Seuil</th><th>Comparateur</th><th>État</th><th>Révision</th><th>Actions</th></tr></thead><tbody>
+        {rules?.content.map(r => <tr key={r.id}><td>{meters?.content.find(m => m.id === r.meter_id)?.displayName || "Autre compteur"}</td>
+          <td>{amount(r.threshold_kwh)}</td><td>{r.comparison === "GT" ? "Supérieur à" : "Supérieur ou égal"}</td><td><span className={r.active ? styles.enabled : styles.disabled}>{r.active ? "Active" : "Inactive"}</span></td><td>v{r.version}</td>
           <td className={styles.rowActions}><button type="button" disabled={busy} onClick={() => { setEditing(r); setMeterId(r.meter_id); setThreshold(String(r.threshold_kwh)); setComparison(r.comparison); }}>Modifier</button>
             <button type="button" disabled={busy} onClick={() => void toggleRule(r)}>{r.active ? "Désactiver" : "Activer"}</button></td></tr>)}
       </tbody></table></div>{pager(rulePage, rules?.totalPages || 0, setRulePage)}
     </section>
     <section className={styles.panel} aria-labelledby="evaluate-title"><div className={styles.sectionHeading}><h2 id="evaluate-title">Évaluer une prévision</h2>
-      <p>Saisissez l’UUID d’une prévision archivée. L’évaluation dépend du détail fourni par Forecast Service.</p></div>
-      <form onSubmit={evaluate} className={styles.form}><label>Identifiant de prévision<input value={forecastId} onChange={e => setForecastId(e.target.value.trim())} placeholder="UUID de la prévision" aria-label="Identifiant de prévision" required /></label>
+      <p>Utilisez la référence d’une prévision enregistrée pour vérifier les éventuels dépassements de seuil.</p></div>
+      <form onSubmit={evaluate} className={styles.form}><label>Référence de prévision<input value={forecastId} onChange={e => setForecastId(e.target.value.trim())} placeholder="Référence de la prévision" aria-label="Référence de prévision" required /></label>
         <button disabled={busy || !uuid.test(forecastId)}>Évaluer</button></form></section>
     <section className={styles.panel} aria-labelledby="alerts-title"><div className={styles.sectionHeading}><h2 id="alerts-title">Alertes enregistrées</h2>
-      <p>Prévisions et seuils sauvegardés par Threshold Service.</p></div>
+      <p>Prévisions et seuils enregistrés dans votre historique.</p></div>
       <div className={styles.toolbar}><label>Compteur<select value={filterMeter} onChange={e => { setFilterMeter(e.target.value); setAlertPage(0); }}>
         <option value="">Tous</option>{meters?.content.map(m => <option key={m.id} value={m.id}>{m.displayName}</option>)}</select></label>
         <label>Statut<select value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setAlertPage(0); }}>
@@ -187,7 +187,7 @@ export default function AlertsWorkspace() {
         <div><strong>{alerts.content.length}</strong><span>Affichées sur cette page</span></div></div>}
       {loading.alerts ? <p className={styles.muted}>Chargement des alertes…</p> : alerts?.content.length === 0 ? <div className={styles.empty}>Aucune alerte pour ces filtres.</div> : null}
       <div className={styles.tableWrap}><table><thead><tr><th>Heure cible</th><th>Compteur</th><th>Prévision</th><th>Seuil initial</th><th>Modèle</th><th>Type</th><th>Statut</th><th></th></tr></thead><tbody>
-        {alerts?.content.map(a => <tr key={a.id}><td>{time(a.forecast_for)}</td><td>{meters?.content.find(m => m.id === a.meter_id)?.displayName || a.meter_id}</td>
+        {alerts?.content.map(a => <tr key={a.id}><td>{time(a.forecast_for)}</td><td>{meters?.content.find(m => m.id === a.meter_id)?.displayName || "Autre compteur"}</td>
           <td>{amount(a.predicted_kwh)}</td><td>{amount(a.threshold_snapshot_kwh)}</td><td>{a.model_id} · {a.model_version}</td>
           <td><span className={a.timing === "ANTICIPATED" ? styles.enabled : styles.retrospective}>{timingName[a.timing]}</span></td><td>{statusName[a.status]}</td>
           <td><button type="button" onClick={() => void loadDetail(a.id)}>Détail</button></td></tr>)}
@@ -197,12 +197,12 @@ export default function AlertsWorkspace() {
       <div className={styles.detailGrid}><div><small>Prévision</small><strong>{amount(detail.alert.predicted_kwh)}</strong></div><div><small>Seuil sauvegardé</small><strong>{amount(detail.alert.threshold_snapshot_kwh)} · {detail.alert.comparison_snapshot}</strong></div>
         <div><small>Heure cible</small><strong>{time(detail.alert.forecast_for)}</strong></div><div><small>Détection</small><strong>{time(detail.alert.detected_at)}</strong></div>
         <div><small>Type</small><strong>{timingName[detail.alert.timing]}</strong></div><div><small>Statut</small><strong>{statusName[detail.alert.status]}</strong></div>
-        <div><small>Modèle</small><strong>{detail.alert.model_id} · {detail.alert.model_version}</strong></div><div><small>Prévision ID</small><strong className={styles.long}>{detail.alert.forecast_id}</strong></div></div>
+        <div><small>Modèle</small><strong>{detail.alert.model_id} · {detail.alert.model_version}</strong></div><div><small>Référence de prévision</small><strong className={styles.long}>{detail.alert.forecast_id}</strong></div></div>
       <h3>Historique</h3>{detail.history.length === 0 ? <div className={styles.empty}>Aucune transition enregistrée.</div> : <ol className={styles.history}>{detail.history.map(e => <li key={e.id}><strong>{statusName[e.to_status]}</strong> · {time(e.occurred_at)} · {e.actor_label || "Acteur non renseigné"}</li>)}</ol>}
       {detail.alert.status !== "RESOLVED" && <div className={styles.actions}><label>Acteur<input value={actor} onChange={e => setActor(e.target.value)} maxLength={100} placeholder="Votre nom ou rôle" /></label>
         {detail.alert.status === "OPEN" && <button type="button" disabled={busy} onClick={() => void transition("acknowledge")}>Acquitter</button>}
         {detail.alert.status === "ACKNOWLEDGED" && <button type="button" disabled={busy} onClick={() => void transition("resolve")}>Résoudre</button>}</div>}
       <button type="button" className={styles.secondary} onClick={() => setDetail(null)}>Fermer le détail</button></section>}
-    <footer className={styles.footer}>Horodatages affichés en UTC · Valeurs issues des services Meter et Threshold</footer>
+    <footer className={styles.footer}>Horodatages affichés en UTC · Données enregistrées dans votre espace</footer>
   </main>;
 }

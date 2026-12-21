@@ -26,7 +26,7 @@ export default async function MeterObservations({ meters, unavailable, filters }
   let observations: ObservationPage | undefined;
   let problem: string | undefined;
 
-  if (unavailable) problem = "Le service Meter ne fournit pas encore la liste des compteurs dans cet environnement.";
+  if (unavailable) problem = "La liste des compteurs est momentanément indisponible.";
   else if (!selectedMeter) problem = "Aucun compteur disponible.";
   else if (from >= to) problem = "La fin de la période doit être après son début.";
   else {
