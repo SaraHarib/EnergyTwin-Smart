@@ -1,0 +1,33 @@
+.workspace{color:#132b39;max-width:1040px;margin:0 auto;padding-bottom:34px;font-size:14px;line-height:1.5}
+.heading{display:flex;justify-content:space-between;gap:18px;align-items:center;margin-bottom:25px}
+.heading h1{font-size:clamp(26px,4.5vw,38px);line-height:1.15;letter-spacing:-.035em;margin:5px 0 12px}
+.heading p{color:#526875;margin:0}.heading .eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:#087f7d;font-weight:800}
+.back{display:inline-block;color:#19716e;text-decoration:none;margin-bottom:20px;font-size:13px;font-weight:700}.back:hover{text-decoration:underline}
+.status{flex-shrink:0;color:#0f6865;background:#e8f8f5;border:1px solid #c5e9df;border-radius:999px;font-size:12px;font-weight:700;padding:8px 11px}
+.panel{background:white;border:1px solid #dae6ea;border-radius:16px;padding:23px;margin:0 0 17px;box-shadow:0 6px 22px rgba(38,77,92,.04)}
+.sectionHeading{margin-bottom:16px}.sectionHeading h2{font-size:18px;margin:0 0 3px;letter-spacing:-.02em}.sectionHeading p{margin:0;color:#607680;font-size:13px}
+.createForm{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px}
+.createForm label,.uploadBox label{font-size:12px;font-weight:700;color:#334a57;display:flex;flex-direction:column;gap:7px}
+.createForm input,.uploadBox input{min-width:0;box-sizing:border-box;border:1px solid #c6d8df;border-radius:9px;background:#fff;padding:11px;font:inherit;color:#183441}
+.createForm input:focus,.uploadBox input:focus{outline:2px solid #55b4b1;outline-offset:1px}
+.workspace button{cursor:pointer;font:inherit;transition:background .16s,border-color .16s}.workspace button:disabled{cursor:not-allowed;opacity:.55}
+.createForm button,.actions button{border:1px solid #087f7d;border-radius:9px;background:#087f7d;color:white;padding:11px 15px;font-size:13px;font-weight:700}
+.createForm button:hover:not(:disabled),.actions button:hover:not(:disabled){background:#065f5e}
+.meterGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.meterItem{background:#f8fbfc;border:1px solid #d9e5ea;border-radius:12px;padding:13px;text-align:left;color:#1a3946;display:flex;flex-direction:column;gap:4px}
+.meterItem strong{font-size:14px}.meterItem small{color:#697f8a;overflow-wrap:anywhere}.selected{border-color:#079c97;background:#e9f9f7;box-shadow:inset 0 0 0 1px #079c97}
+.pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:18px;color:#59717c;font-size:12px}
+.pager button{color:#126f6b;padding:8px 11px;background:#f7fbfa;border:1px solid #c9e1dc;border-radius:8px}
+.uploadBox{background:#f5fafa;border:1px dashed #b9d7d2;border-radius:12px;padding:17px;display:flex;flex-direction:column;gap:13px}
+.codeHint{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere;background:#fff;border:1px solid #e0e9ed;border-radius:7px;padding:10px;color:#51646e}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.actions .confirm{background:#1c394e;border-color:#1c394e}.actions .confirm:hover:not(:disabled){background:#102c3a}
+.report{margin-top:15px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}.stats div{display:flex;flex-direction:column;background:#f4f8fa;border-radius:10px;padding:12px}.stats strong{font-size:24px;line-height:1.2}.stats span{color:#5b727e;font-size:11px;margin-top:5px}
+.tableWrap{overflow:auto}.tableWrap table{width:100%;border-collapse:collapse;font-size:12px;text-align:left;min-width:480px}.tableWrap th{color:#617883;font-size:11px;background:#f4f8fa;text-transform:uppercase;letter-spacing:.04em}.tableWrap th,.tableWrap td{padding:10px 12px;border-bottom:1px solid #e6edf0}.tableWrap td{color:#314b57}.numeric{font-variant-numeric:tabular-nums;font-weight:700}
+.chartWrap{border:1px solid #e2ecef;border-radius:12px;padding:10px;margin-bottom:14px;background:#fcfefe}.note{font-size:11px;margin:6px 3px 0;color:#657b86}
+.empty{padding:28px 12px;text-align:center;color:#607782;background:#f7fafb;border-radius:10px}.muted{font-size:13px;color:#607782}
+.alertError,.alertSuccess{padding:12px 14px;border-radius:9px;margin-bottom:15px;font-size:13px;font-weight:600}.alertError{color:#922b38;background:#fff0f1;border:1px solid #f5ccd1}.alertSuccess{color:#15674f;background:#ebf9f1;border:1px solid #bde6d1}
+.footer{text-align:center;color:#7b929d;font-size:11px;padding:10px}
+@media(max-width:700px){.heading{flex-direction:column;align-items:start}.createForm{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:17px}.status{align-self:start}}
+
+/* EnergyTwin Thermal Gradients â€” Meter workspace visual layer */
+.workspace{color:#173948;max-width:none}.heading{border-radius:21px;border:1px solid #e3eeec;background:linear-gradient(108deg,#fff,#f3fffb 65%,#fff4ea);padding:25px;box-shadow:0 10px 35px rgba(23,76,85,.035)}.heading h1{font-size:clamp(29px,3vw,38px)}.panel{border-radius:19px;border-color:#e2edef;padding:25px;box-shadow:0 15px 39px rgba(23,76,85,.042)}.sectionHeading h2{font-size:19px}.createForm button,.actions button{background:linear-gradient(95deg,#079d97,#2bbcae);border:0;box-shadow:0 7px 18px rgba(7,155,148,.13)}.meterItem{border-radius:13px;background:linear-gradient(128deg,#fafffe,#f5fbfd);padding:16px}.selected{background:linear-gradient(130deg,#e4fbf6,#fff7ed);border-color:#21afa5}.stats div{background:linear-gradient(130deg,#eafffa,#fffaf5);border:1px solid #e3f0ed}.chartWrap{background:linear-gradient(120deg,#fbfffe,#fffaf6)}.panel :is(input,select){border-radius:10px}.back{color:#0b9c96}.status{background:#e8fbf5;border-color:#c8efe5}
