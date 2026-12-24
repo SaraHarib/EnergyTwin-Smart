@@ -47,43 +47,7 @@ Developed as an academic project at the École Marocaine des Sciences de l'Ingé
 
 ## Software architecture
 
-```mermaid
-flowchart TB
-    User["Web browser"]
-    subgraph Compose["Docker Compose — private service network"]
-        UI["Frontend<br/>Next.js · :3000"]
-        GW["API Gateway<br/>Spring Cloud Gateway · :8080"]
-        M["Meter Service<br/>Spring Boot · :8081"]
-        F["Energy Forecast Service<br/>Spring Boot · :8082"]
-        T["Threshold Service<br/>Spring Boot · :8083"]
-        AI["AI Inference<br/>FastAPI · :8000"]
-        Art["Validated local model artifacts"]
-        subgraph PG["PostgreSQL 17 · one instance"]
-            MDB[("meter_db")]
-            FDB[("forecast_db")]
-            TDB[("threshold_db")]
-        end
-        UI -->|REST / JSON| GW
-        GW -->|/meters| M
-        GW -->|/forecasts| F
-        GW -->|/alerts| T
-        F -->|Hourly observations| M
-        F -->|Model catalog and inference| AI
-        T -->|Archived forecast| F
-        T -->|Meter validation| M
-        M --> MDB
-        F --> FDB
-        T --> TDB
-        Art -. Read-only mount .-> AI
-    end
-    User -->|HTTP :3000| UI
-    classDef frontend fill:#E0F2F1,stroke:#157C80,color:#13464B
-    classDef service fill:#E9F1FA,stroke:#4276A6,color:#123852
-    classDef inference fill:#F0EBFA,stroke:#8062AA,color:#493771
-    class UI,GW frontend
-    class M,F,T service
-    class AI,Art inference
-```
+![EnergyTwin Smart software architecture, showing the web UI, API Gateway, business microservices, AI inference, PostgreSQL databases and Docker Compose network](docs/assets/architecture.webp)
 
 The web interface communicates with the API Gateway, which routes requests to the three Spring Boot business services. The forecast service retrieves observations from Meter Service and delegates inference to the Python service. Threshold Service reads a stored forecast before evaluating active rules.
 
