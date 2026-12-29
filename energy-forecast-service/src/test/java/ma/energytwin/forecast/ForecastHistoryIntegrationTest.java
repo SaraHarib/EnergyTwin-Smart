@@ -28,6 +28,7 @@ class ForecastHistoryIntegrationTest {
     private static final Instant HOUR = Instant.parse("2026-12-20T10:00:00Z");
     private JdbcClient jdbc;
     private ForecastHistory history;
+    private org.springframework.transaction.support.TransactionTemplate tx;
 
     @BeforeEach
     void prepare() {
@@ -37,7 +38,10 @@ class ForecastHistoryIntegrationTest {
         dataSource.setPassword(POSTGRES.getPassword());
         Flyway.configure().dataSource((DataSource) dataSource).load().migrate();
         jdbc = JdbcClient.create(dataSource);
-        jdbc.sql("TRUNCATE TABLE forecast_evaluations, forecast_runs").update();
+        tx = new org.springframework.transaction.support.TransactionTemplate(
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource)
+        );
+        jdbc.sql("TRUNCATE TABLE forecast_outbox, prediction_requests, forecast_evaluations, forecast_runs").update();
         history = new ForecastHistory(jdbc);
     }
 
@@ -77,6 +81,248 @@ class ForecastHistoryIntegrationTest {
         assertEquals(1, history.compare(meter, null, null).size());
         assertTrue(history.compare(otherMeter, null, null).isEmpty());
         assertTrue(history.compare(meter, HOUR.plusSeconds(3600), null).isEmpty());
+    }
+
+
+    @Test
+    void asyncRequestAndOutboxAreIdempotent() {
+
+        var service = new PredictionRequestService(jdbc);
+        UUID meter = UUID.randomUUID();
+
+        var request = new PredictionRequestApi.Request(meter, HOUR);
+
+        var first = tx.execute(s -> service.create("async-test", request));
+        var second = tx.execute(s -> service.create("async-test", request));
+
+        assertEquals(first.requestId(), second.requestId());
+        assertEquals("PENDING", first.status());
+        assertTrue(first.historical());
+
+        assertEquals(1L, jdbc.sql(
+            "SELECT count(*) FROM prediction_requests"
+        ).query(Long.class).single());
+
+        assertEquals(1L, jdbc.sql(
+            "SELECT count(*) FROM forecast_outbox"
+        ).query(Long.class).single());
+    }
+
+    @Test
+    void sameKeyWithDifferentMeterReturnsConflict() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        tx.execute(s -> service.create(
+            "conflict-key",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var error = assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> tx.execute(s -> service.create(
+                "conflict-key",
+                new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+            ))
+        );
+
+        assertEquals(409, error.getStatusCode().value());
+    }
+
+    @Test
+    void outboxAndRequestRollbackTogether() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        assertThrows(IllegalStateException.class, () ->
+            tx.executeWithoutResult(s -> {
+                service.create(
+                    "rollback-key",
+                    new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+                );
+
+                throw new IllegalStateException("Simulated rollback");
+            })
+        );
+
+        assertEquals(0L, jdbc.sql(
+            "SELECT count(*) FROM prediction_requests"
+        ).query(Long.class).single());
+
+        assertEquals(0L, jdbc.sql(
+            "SELECT count(*) FROM forecast_outbox"
+        ).query(Long.class).single());
+    }
+
+    @Test
+    void autoSelectionFallsBackWhenHistoryIsInsufficient() {
+
+        UUID meter = UUID.randomUUID();
+
+        var lstm = history.find(
+            insertRun(meter, "lstm-v4", HOUR, "0.8")
+        ).orElseThrow();
+
+        var attention = history.find(
+            insertRun(meter, "attention-lstm-v4", HOUR, "0.7")
+        ).orElseThrow();
+
+        var selected = new AutoForecastSelector(jdbc)
+            .select(lstm, attention, HOUR);
+
+        assertEquals(lstm.id(), selected.run().id());
+        assertEquals("INSUFFICIENT_HISTORY_DEFAULT", selected.reason());
+    }
+
+    @Test
+    void autoSelectionUsesComparableHistoricalErrors() {
+
+        UUID meter = UUID.randomUUID();
+
+        for (int i = 0; i < 30; i++) {
+
+            Instant hour = HOUR.minusSeconds((i + 3L) * 3600);
+            UUID observation = UUID.randomUUID();
+
+            UUID lstm = insertRun(meter, "lstm-v4", hour, "2.0");
+            UUID attention = insertRun(
+                meter, "attention-lstm-v4", hour, "1.0"
+            );
+
+            evaluate(lstm, observation, "1.0");
+            evaluate(attention, observation, "1.0");
+        }
+
+        jdbc.sql("""
+            UPDATE forecast_runs SET issued_at = forecast_for
+            """).update();
+
+        jdbc.sql("""
+            UPDATE forecast_evaluations e
+            SET evaluated_at = r.forecast_for + interval '1 hour'
+            FROM forecast_runs r WHERE r.id = e.run_id
+            """).update();
+
+        var lstm = history.find(
+            insertRun(meter, "lstm-v4", HOUR, "0.8")
+        ).orElseThrow();
+
+        var attention = history.find(
+            insertRun(meter, "attention-lstm-v4", HOUR, "1.2")
+        ).orElseThrow();
+
+        var selected = new AutoForecastSelector(jdbc)
+            .select(lstm, attention, HOUR);
+
+        assertEquals(attention.id(), selected.run().id());
+        assertEquals("HISTORICAL_RMSE_MAE", selected.reason());
+    }
+
+    @Test
+    void workerProcessesBothModelsOnlyOnceForDuplicateDelivery() {
+
+        UUID meter = UUID.randomUUID();
+
+        var service = new PredictionRequestService(jdbc);
+
+        var request = tx.execute(s -> service.create(
+            "worker-test",
+            new PredictionRequestApi.Request(meter, HOUR)
+        ));
+
+        var lstm = history.find(
+            insertRun(meter, "lstm-v4", HOUR, "0.8")
+        ).orElseThrow();
+
+        var attention = history.find(
+            insertRun(meter, "attention-lstm-v4", HOUR, "0.7")
+        ).orElseThrow();
+
+        var execution = org.mockito.Mockito.mock(ForecastExecution.class);
+
+        org.mockito.Mockito.when(execution.run(
+            org.mockito.ArgumentMatchers.any(ForecastExecution.Request.class)
+        )).thenAnswer(invocation -> {
+
+            ForecastExecution.Request input = invocation.getArgument(0);
+
+            return new ForecastExecution.Outcome(
+                "lstm-v4".equals(input.modelId()) ? lstm : attention,
+                true
+            );
+        });
+
+        var worker = new ForecastAsyncWorker(
+            jdbc, execution, new AutoForecastSelector(jdbc), tx, true
+        );
+
+        UUID eventId = jdbc.sql(
+            "SELECT event_id FROM forecast_outbox"
+        ).query(UUID.class).single();
+
+        var message = org.springframework.amqp.core.MessageBuilder
+            .withBody(new byte[0])
+            .setMessageId(eventId.toString())
+            .build();
+
+        worker.consume(message);
+        worker.consume(message);
+
+        assertEquals(
+            "COMPLETED", service.get(request.requestId()).status()
+        );
+
+        org.mockito.Mockito.verify(
+            execution, org.mockito.Mockito.times(2)
+        ).run(org.mockito.ArgumentMatchers.any(ForecastExecution.Request.class));
+    }
+
+    @Test
+    void workerStopsAfterThreeFailedAttempts() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        var request = tx.execute(s -> service.create(
+            "retry-test",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var execution = org.mockito.Mockito.mock(ForecastExecution.class);
+
+        var worker = new ForecastAsyncWorker(
+            jdbc, execution, new AutoForecastSelector(jdbc), tx, false
+        );
+
+        UUID eventId = jdbc.sql(
+            "SELECT event_id FROM forecast_outbox"
+        ).query(UUID.class).single();
+
+        var message = org.springframework.amqp.core.MessageBuilder
+            .withBody(new byte[0])
+            .setMessageId(eventId.toString())
+            .build();
+
+        for (int attempt = 1; attempt <= 2; attempt++) {
+
+            worker.consume(message);
+
+            assertEquals(
+                "PENDING", service.get(request.requestId()).status()
+            );
+
+            jdbc.sql("""
+                UPDATE forecast_outbox SET next_attempt_at = now()
+                """).update();
+        }
+
+        assertThrows(
+            org.springframework.amqp.AmqpRejectAndDontRequeueException.class,
+            () -> worker.consume(message)
+        );
+
+        assertEquals(
+            "FAILED", service.get(request.requestId()).status()
+        );
     }
 
     private UUID insertRun(UUID meter, String model, Instant hour, String predicted) {

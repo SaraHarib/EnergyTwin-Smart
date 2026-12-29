@@ -3,6 +3,15 @@ server:
 spring:
   application:
     name: energy-forecast-service
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/forecast_db}
     username: ${DB_USER:energytwin}
@@ -12,7 +21,15 @@ spring:
       ddl-auto: validate
     open-in-view: false
 management:
+  health:
+    rabbit:
+      enabled: ${ENERGYTWIN_MESSAGING_ENABLED:false}
   endpoints:
     web:
       exposure:
         include: health,info
+
+
+energytwin:
+  messaging:
+    enabled: ${ENERGYTWIN_MESSAGING_ENABLED:false}
