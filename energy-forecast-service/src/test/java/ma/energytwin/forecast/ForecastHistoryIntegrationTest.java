@@ -325,6 +325,282 @@ class ForecastHistoryIntegrationTest {
         );
     }
 
+
+    @Test
+    void publisherConfirmsAndDoesNotPublishTwice() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        tx.execute(s -> service.create(
+            "publisher-success",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var rabbit = org.mockito.Mockito.mock(
+            org.springframework.amqp.rabbit.core.RabbitTemplate.class
+        );
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+
+            var correlation = invocation.getArgument(
+                3, org.springframework.amqp.rabbit.connection.CorrelationData.class
+            );
+
+            var confirm = org.mockito.Mockito.mock(
+                org.springframework.amqp.rabbit.connection.CorrelationData.Confirm.class
+            );
+
+            org.mockito.Mockito.when(confirm.isAck()).thenReturn(true);
+            correlation.getFuture().complete(confirm);
+            return null;
+
+        }).when(rabbit).send(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.core.Message.class),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.rabbit.connection.CorrelationData.class)
+        );
+
+        var publisher = new ForecastOutboxPublisher(jdbc, rabbit, tx);
+
+        publisher.publish();
+        publisher.publish();
+
+        assertEquals(1L, jdbc.sql("""
+            SELECT count(*) FROM forecast_outbox
+            WHERE published_at IS NOT NULL
+            """).query(Long.class).single());
+
+        org.mockito.Mockito.verify(
+            rabbit, org.mockito.Mockito.times(1)
+        ).send(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.core.Message.class),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.rabbit.connection.CorrelationData.class)
+        );
+    }
+
+    @Test
+    void publisherRetainsEventWhenBrokerIsUnavailable() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        tx.execute(s -> service.create(
+            "publisher-failure",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var rabbit = org.mockito.Mockito.mock(
+            org.springframework.amqp.rabbit.core.RabbitTemplate.class
+        );
+
+        org.mockito.Mockito.doThrow(
+            new IllegalStateException("Simulated broker failure")
+        ).when(rabbit).send(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.core.Message.class),
+            org.mockito.ArgumentMatchers.any(
+                org.springframework.amqp.rabbit.connection.CorrelationData.class)
+        );
+
+        new ForecastOutboxPublisher(jdbc, rabbit, tx).publish();
+
+        assertTrue(jdbc.sql("""
+            SELECT published_at IS NULL FROM forecast_outbox
+            """).query(Boolean.class).single());
+
+        assertEquals(1, jdbc.sql("""
+            SELECT attempt_count FROM forecast_outbox
+            """).query(Integer.class).single());
+
+        assertEquals("PUBLISH_NOT_CONFIRMED", jdbc.sql("""
+            SELECT last_error FROM forecast_outbox
+            """).query(String.class).single());
+
+        assertTrue(jdbc.sql("""
+            SELECT next_attempt_at > now() FROM forecast_outbox
+            """).query(Boolean.class).single());
+    }
+
+    @Test
+    void interruptedWorkerRecoversPendingAndExhaustedJobs() {
+
+        var service = new PredictionRequestService(jdbc);
+
+        var recoverable = tx.execute(s -> service.create(
+            "recoverable-job",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var exhausted = tx.execute(s -> service.create(
+            "exhausted-job",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        var pending = tx.execute(s -> service.create(
+            "pending-job",
+            new PredictionRequestApi.Request(UUID.randomUUID(), HOUR)
+        ));
+
+        jdbc.sql("""
+            UPDATE prediction_requests
+            SET status = 'RUNNING', attempt_count = 1,
+                updated_at = now() - interval '6 minutes'
+            WHERE id = :id
+            """).param("id", recoverable.requestId()).update();
+
+        jdbc.sql("""
+            UPDATE prediction_requests
+            SET status = 'RUNNING', attempt_count = 3,
+                updated_at = now() - interval '6 minutes'
+            WHERE id = :id
+            """).param("id", exhausted.requestId()).update();
+
+        jdbc.sql("""
+            UPDATE forecast_outbox
+            SET published_at = now() - interval '6 minutes'
+            """).update();
+
+        var worker = new ForecastAsyncWorker(
+            jdbc,
+            org.mockito.Mockito.mock(ForecastExecution.class),
+            new AutoForecastSelector(jdbc),
+            tx, true
+        );
+
+        worker.recoverInterruptedJobs();
+
+        assertEquals("PENDING",
+            service.get(recoverable.requestId()).status());
+
+        assertEquals("FAILED",
+            service.get(exhausted.requestId()).status());
+
+        assertEquals("PENDING",
+            service.get(pending.requestId()).status());
+
+        assertEquals(2L, jdbc.sql("""
+            SELECT count(*) FROM forecast_outbox
+            WHERE published_at IS NULL
+            """).query(Long.class).single());
+    }
+
+    @Test
+    void asyncApiReturnsAcceptedAndRetrievesRequest() {
+
+        var service = new PredictionRequestService(jdbc);
+        var api = new PredictionRequestApi(service);
+
+        var response = tx.execute(s -> api.create(
+            "api-test",
+            new PredictionRequestApi.Request(UUID.randomUUID(), null)
+        ));
+
+        assertEquals(202, response.getStatusCode().value());
+        assertNotNull(response.getHeaders().getLocation());
+        assertNotNull(response.getBody());
+
+        var prediction = api.get(response.getBody().requestId());
+
+        assertEquals("PENDING", prediction.status());
+        assertFalse(prediction.historical());
+        assertNull(prediction.result());
+    }
+
+    @Test
+    void asyncApiRejectsInvalidRequestsAndUnknownIds() {
+
+        var api = new PredictionRequestApi(
+            new PredictionRequestService(jdbc)
+        );
+
+        var invalid = assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> api.create(null, null)
+        );
+
+        assertEquals(400, invalid.getStatusCode().value());
+
+        var missing = assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> api.get(UUID.randomUUID())
+        );
+
+        assertEquals(404, missing.getStatusCode().value());
+    }
+
+    @Test
+    void selectorHandlesUnavailableAndIncompatibleCandidates() {
+
+        UUID meter = UUID.randomUUID();
+
+        var lstm = history.find(
+            insertRun(meter, "lstm-v4", HOUR, "0.8")
+        ).orElseThrow();
+
+        var attention = history.find(
+            insertRun(meter, "attention-lstm-v4", HOUR, "0.7")
+        ).orElseThrow();
+
+        var selector = new AutoForecastSelector(jdbc);
+
+        assertEquals("LSTM_UNAVAILABLE",
+            selector.select(null, attention, HOUR).reason());
+
+        assertEquals("ATTENTION_UNAVAILABLE",
+            selector.select(lstm, null, HOUR).reason());
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> selector.select(null, null, HOUR)
+        );
+
+        jdbc.sql("""
+            UPDATE forecast_runs SET input_hash = 'different-hash'
+            WHERE id = :id
+            """).param("id", attention.id()).update();
+
+        var changed = history.find(attention.id()).orElseThrow();
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> selector.select(lstm, changed, HOUR)
+        );
+    }
+
+    @Test
+    void workerRejectsMalformedEventIdentifiers() {
+
+        var worker = new ForecastAsyncWorker(
+            jdbc,
+            org.mockito.Mockito.mock(ForecastExecution.class),
+            new AutoForecastSelector(jdbc),
+            tx, true
+        );
+
+        var message = org.springframework.amqp.core.MessageBuilder
+            .withBody(new byte[0])
+            .setMessageId("invalid-uuid")
+            .build();
+
+        assertThrows(
+            org.springframework.amqp.AmqpRejectAndDontRequeueException.class,
+            () -> worker.consume(message)
+        );
+
+        assertTrue(
+            new ForecastMessagingConfiguration()
+                .forecastTopology().getDeclarables().size() == 6
+        );
+    }
+
     private UUID insertRun(UUID meter, String model, Instant hour, String predicted) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
