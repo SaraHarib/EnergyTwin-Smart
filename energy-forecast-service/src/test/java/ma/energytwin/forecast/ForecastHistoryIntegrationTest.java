@@ -601,6 +601,62 @@ class ForecastHistoryIntegrationTest {
         );
     }
 
+    @Test
+    void mobileHistoryReturnsOnlySelectedForecasts() {
+        UUID meter = UUID.randomUUID();
+        UUID selected = insertRun(meter, "lstm-v4", HOUR, "0.8");
+        insertRun(meter, "attention-lstm-v4", HOUR, "0.7");
+
+        evaluate(selected, UUID.randomUUID(), "0.9");
+
+        var service = new PredictionRequestService(jdbc);
+        var api = new PredictionRequestApi(service);
+
+        var request = tx.execute(s -> service.create(
+            "mobile-history",
+            new PredictionRequestApi.Request(meter, HOUR)
+        ));
+
+        jdbc.sql("""
+            UPDATE prediction_requests
+            SET status = 'COMPLETED',
+                selected_run_id = :run,
+                predicted_kwh = :value
+            WHERE id = :id
+            """)
+            .param("run", selected)
+            .param("value", new BigDecimal("0.8"))
+            .param("id", request.requestId()).update();
+
+        tx.execute(s -> service.create(
+            "pending-history",
+            new PredictionRequestApi.Request(meter, HOUR)
+        ));
+
+        var page = api.list(meter, 0, 1);
+
+        assertEquals(1L, page.totalElements());
+        assertEquals(1L, page.totalPages());
+        assertEquals(1, page.forecasts().size());
+        assertEquals(request.requestId(), page.forecasts().getFirst().requestId());
+        assertEquals(0, new BigDecimal("0.8")
+            .compareTo(page.forecasts().getFirst().predictedKwh()));
+        assertEquals(0, new BigDecimal("0.9")
+            .compareTo(page.forecasts().getFirst().actualKwh()));
+        assertTrue(api.list(meter, 1, 1).forecasts().isEmpty());
+        assertTrue(api.list(UUID.randomUUID(), 0, 10).forecasts().isEmpty());
+
+        assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> api.list(meter, -1, 20)
+        );
+
+        assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> api.list(meter, 0, 101)
+        );
+    }
+
     private UUID insertRun(UUID meter, String model, Instant hour, String predicted) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
