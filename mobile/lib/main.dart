@@ -50,8 +50,8 @@ String date(dynamic value) {
 }
 
 String? kindLabel(dynamic historical) => switch (historical) {
-  true => 'Simulation historique',
-  false => 'Prévision actuelle',
+  true => 'Estimation sur données passées',
+  false => 'Estimation pour l’heure en cours',
   _ => null,
 };
 
@@ -89,7 +89,12 @@ class _DashboardState extends State<Dashboard> {
   Future<List<Json>>? recentObservations;
   int tab = 0;
 
-  static const titles = ['Tableau de bord', 'Relevés', 'Historique', 'Alertes'];
+  static const titles = [
+    'Tableau de bord',
+    'Ma consommation',
+    'Mes estimations',
+    'Alertes',
+  ];
 
   Estimate get estimate => widget.estimate;
 
@@ -286,9 +291,7 @@ class _DashboardState extends State<Dashboard> {
               borderColor: isOffline
                   ? const Color(0xFFF6D4BE)
                   : EtColors.tealBorder,
-              icon: isOffline
-                  ? Icons.wifi_off_rounded
-                  : Icons.sensors_rounded,
+              icon: isOffline ? Icons.wifi_off_rounded : Icons.sensors_rounded,
             ),
           ],
         ),
@@ -458,7 +461,8 @@ class _DashboardState extends State<Dashboard> {
       'RUNNING' => 'Calcul de votre estimation',
       'COMPLETED' => 'Votre estimation est disponible',
       'FAILED' => 'Impossible de calculer votre estimation',
-      'REFUSED' => 'Le service a refusé la demande (HTTP ${job['http']}).',
+      'REFUSED' =>
+        'La demande n’a pas été acceptée. Vérifiez le compteur et réessayez.',
       _ => '',
     };
     final (icon, iconColor, iconBg, borderColor) = switch (status) {
@@ -665,7 +669,7 @@ class _DashboardState extends State<Dashboard> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: EtMetricTile(
-                    label: 'Pic mesuré',
+                    label: 'Consommation maximale',
                     value: _compactKwh(peak),
                     subtitle: 'Maximum récent',
                     icon: Icons.trending_up_rounded,
@@ -685,7 +689,7 @@ class _DashboardState extends State<Dashboard> {
                   const EtEyebrow('Consommation mesurée'),
                   const SizedBox(height: 4),
                   const Text(
-                    'Courbe horaire récente',
+                    'Évolution de la consommation',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -728,13 +732,13 @@ class _DashboardState extends State<Dashboard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const EtEyebrow('Pilotage énergétique', dot: true),
+              const EtEyebrow('Suivi de votre consommation', dot: true),
               const SizedBox(height: 8),
               Text.rich(
                 TextSpan(
                   children: [
                     const TextSpan(
-                      text: 'Votre énergie, ',
+                      text: 'Comprendre votre ',
                       style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -744,7 +748,7 @@ class _DashboardState extends State<Dashboard> {
                       ),
                     ),
                     const TextSpan(
-                      text: 'en perspective.',
+                      text: 'consommation.',
                       style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -759,13 +763,18 @@ class _DashboardState extends State<Dashboard> {
               const SizedBox(height: 6),
               Text(
                 meter == null
-                    ? 'Choisissez un compteur pour estimer sa consommation.'
-                    : 'Lancez une estimation intelligente pour l’heure courante ou consultez vos relevés.',
+                    ? 'Suivez votre consommation d’électricité et consultez vos alertes. Choisissez un compteur pour commencer.'
+                    : 'Estimez votre consommation d’électricité pour l’heure en cours ou consultez vos mesures.',
                 style: const TextStyle(
                   fontSize: 12.5,
                   color: EtColors.muted,
                   height: 1.4,
                 ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '1 kWh correspond à un appareil de 1 000 W utilisé pendant une heure.',
+                style: TextStyle(fontSize: 11.5, color: EtColors.muted),
               ),
               const SizedBox(height: 12),
               SizedBox(
@@ -873,8 +882,8 @@ class _DashboardState extends State<Dashboard> {
       },
       empty: [
         '',
-        'Aucune observation.',
-        'Aucune prévision archivée.',
+        'Aucune mesure enregistrée.',
+        'Aucune estimation enregistrée.',
         'Aucune alerte.',
       ][tab],
       emptyIcon: [
@@ -886,8 +895,8 @@ class _DashboardState extends State<Dashboard> {
       emptyHint: [
         null,
         'Les relevés horaires enregistrés pour ce compteur apparaîtront ici.',
-        'Lancez une estimation depuis le tableau de bord pour alimenter votre historique.',
-        'Aucun dépassement de seuil détecté pour ce compteur.',
+        'Estimez votre consommation depuis l’accueil pour retrouver vos résultats ici.',
+        'Aucune consommation dépassant la limite n’a été détectée.',
       ][tab],
       headerBuilder: tab == 1
           ? (rows) {
@@ -1035,7 +1044,7 @@ class _DashboardState extends State<Dashboard> {
                         if (actual != null) ...[
                           const SizedBox(height: 2),
                           Text(
-                            'Mesuré · ${amount(actual)}',
+                            'Consommation réelle · ${amount(actual)}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -1049,7 +1058,7 @@ class _DashboardState extends State<Dashboard> {
                   if (runKind != null) ...[
                     const SizedBox(width: 8),
                     EtStatusPill(
-                      label: hist == true ? 'Historique' : 'Actuelle',
+                      label: hist == true ? 'Passée' : 'Actuelle',
                       background: hist == true
                           ? EtColors.amberSoft
                           : EtColors.tealSoft,
@@ -1101,7 +1110,7 @@ class _DashboardState extends State<Dashboard> {
                   ),
                 ),
                 title: Text(
-                  'Seuil dépassé · $state',
+                  'Consommation élevée · $state',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -1125,7 +1134,7 @@ class _DashboardState extends State<Dashboard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "Estimation · ${amount(row['predicted_kwh'])}",
+                          "Consommation estimée · ${amount(row['predicted_kwh'])}",
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
@@ -1135,7 +1144,7 @@ class _DashboardState extends State<Dashboard> {
                         const SizedBox(height: 4),
                         Text(
                           [
-                            "Seuil · ${amount(row['threshold_snapshot_kwh'])}",
+                            "Limite de consommation · ${amount(row['threshold_snapshot_kwh'])}",
                             if (row['forecast_for'] != null)
                               "Heure visée · ${date(row['forecast_for'])}",
                           ].join(' · '),
@@ -1222,11 +1231,11 @@ class _DashboardState extends State<Dashboard> {
           ),
           NavigationDestination(
             icon: Icon(Icons.show_chart_rounded),
-            label: 'Relevés',
+            label: 'Ma conso',
           ),
           NavigationDestination(
             icon: Icon(Icons.history_rounded),
-            label: 'Historique',
+            label: 'Estimations',
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications_outlined),
@@ -1290,7 +1299,7 @@ class _PagedListState extends State<PagedList> {
                   : Icons.cloud_off_rounded,
               message: isOffline
                   ? 'Hors ligne. Vérifiez votre connexion.'
-                  : 'Lecture impossible.',
+                  : 'Impossible de charger vos données. Réessayez.',
               onRefresh: () => go(index),
             ),
           ),
@@ -1321,9 +1330,7 @@ class _PagedListState extends State<PagedList> {
                     itemCount: data.rows.length + (header == null ? 0 : 1),
                     itemBuilder: (_, i) {
                       if (header != null && i == 0) return header;
-                      return widget.tile(
-                        data.rows[header == null ? i : i - 1],
-                      );
+                      return widget.tile(data.rows[header == null ? i : i - 1]);
                     },
                   ),
           ),

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -326,13 +327,20 @@ void main() {
 
       // Dernière estimation consultable hors connexion avec distinction simulation historique et date sur job
       expect(
-        find.text('Dernière estimation · Simulation historique'),
+        find.text('Dernière estimation · Estimation sur données passées'),
         findsOneWidget,
       );
       expect(find.text('1,85 kWh'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Votre estimation est disponible'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text('Votre estimation est disponible'), findsOneWidget);
       expect(
-        find.textContaining('Simulation historique · 29/12/2026'),
+        find.textContaining('Estimation sur données passées · 29/12/2026'),
         findsOneWidget,
       );
 
@@ -534,10 +542,10 @@ void main() {
 
       expect(find.text('1,4 kWh'), findsOneWidget);
       expect(find.text('Moyenne récente'), findsOneWidget);
-      expect(find.text('Pic mesuré'), findsOneWidget);
-      expect(find.text('Courbe horaire récente'), findsOneWidget);
+      expect(find.text('Consommation maximale'), findsOneWidget);
+      expect(find.text('Évolution de la consommation'), findsOneWidget);
 
-      await tester.tap(find.text('Relevés'));
+      await tester.tap(find.text('Ma conso'));
       await tester.pumpAndSettle();
       expect(find.text('Consommation par heure'), findsOneWidget);
     },
