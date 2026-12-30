@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:energytwin_mobile/estimate.dart';
 import 'package:energytwin_mobile/gateway.dart';
@@ -473,6 +474,72 @@ void main() {
         find.text('Une demande est déjà en cours pour un autre compteur.'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Graphiques de consommation, statistiques récentes et écran mobile compact (360x780) sans débordement',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final api = Gateway(
+        url,
+        MockClient((r) async {
+          if (r.url.path == '/api/v1/meters') {
+            return reply({
+              'content': [
+                {
+                  'id': 'm1',
+                  'displayName': 'Compteur Maison',
+                  'externalId': 'home-01',
+                },
+              ],
+              'totalPages': 1,
+            });
+          }
+          if (r.url.path == '/api/v1/meters/m1/observations') {
+            return reply({
+              'content': [
+                {
+                  'consumptionKwh': 1.4,
+                  'intervalStartUtc': '2026-12-30T14:00:00Z',
+                },
+                {
+                  'consumptionKwh': 1.0,
+                  'intervalStartUtc': '2026-12-30T13:00:00Z',
+                },
+                {
+                  'consumptionKwh': 1.8,
+                  'intervalStartUtc': '2026-12-30T12:00:00Z',
+                },
+              ],
+              'totalPages': 1,
+            });
+          }
+          return reply({'content': [], 'total_pages': 0});
+        }),
+      );
+
+      await tester.pumpWidget(
+        EnergyTwin(api: api, estimate: Estimate(api, MemoryJournal())),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Choisir un compteur'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('home-01'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1,4 kWh'), findsOneWidget);
+      expect(find.text('Moyenne récente'), findsOneWidget);
+      expect(find.text('Pic mesuré'), findsOneWidget);
+      expect(find.text('Courbe horaire récente'), findsOneWidget);
+
+      await tester.tap(find.text('Relevés'));
+      await tester.pumpAndSettle();
+      expect(find.text('Consommation par heure'), findsOneWidget);
     },
   );
 }

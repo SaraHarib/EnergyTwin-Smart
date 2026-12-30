@@ -1,7 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'charts.dart';
 import 'estimate.dart';
 import 'gateway.dart';
+import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,14 +20,12 @@ class EnergyTwin extends StatelessWidget {
   final Gateway api;
   final Estimate estimate;
   const EnergyTwin({super.key, required this.api, required this.estimate});
+
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'EnergyTwin',
+    title: 'EnergyTwin Smart',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff006b60)),
-      scaffoldBackgroundColor: const Color(0xfff5f8f6),
-    ),
+    theme: buildEnergyTwinTheme(),
     home: Dashboard(api: api, estimate: estimate),
   );
 }
@@ -31,6 +33,15 @@ class EnergyTwin extends StatelessWidget {
 String amount(dynamic value) => value == null
     ? 'Indisponible'
     : '${value.toString().replaceAll('.', ',')} kWh';
+
+String _compactKwh(double value) =>
+    '${value.toStringAsFixed(value >= 10 ? 1 : 2).replaceAll('.', ',')} kWh';
+
+double? _asDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value');
+}
+
 String date(dynamic value) {
   final d = DateTime.tryParse('$value')?.toLocal();
   if (d == null) return 'Date indisponible';
@@ -68,21 +79,20 @@ class Dashboard extends StatefulWidget {
   final Gateway api;
   final Estimate estimate;
   const Dashboard({super.key, required this.api, required this.estimate});
+
   @override
   State<Dashboard> createState() => _DashboardState();
 }
 
 class _DashboardState extends State<Dashboard> {
   Json? meter;
-  Future<Json?>? latestObservation;
+  Future<List<Json>>? recentObservations;
   int tab = 0;
-  static const titles = [
-    'Tableau de bord',
-    'Relevés',
-    'Historique',
-    'Alertes',
-  ];
+
+  static const titles = ['Tableau de bord', 'Relevés', 'Historique', 'Alertes'];
+
   Estimate get estimate => widget.estimate;
+
   @override
   void initState() {
     super.initState();
@@ -99,13 +109,13 @@ class _DashboardState extends State<Dashboard> {
     final id = selected['id'] as String?;
     setState(() {
       meter = selected;
-      latestObservation = id == null ? null : _loadLatestObservation(id);
+      recentObservations = id == null ? null : _loadRecentObservations(id);
     });
   }
 
-  Future<Json?> _loadLatestObservation(String meterId) async {
+  Future<List<Json>> _loadRecentObservations(String meterId) async {
     final page = await widget.api.observations(meterId, 0);
-    return page.rows.isEmpty ? null : page.rows.first;
+    return page.rows;
   }
 
   Future<void> choose() async {
@@ -113,88 +123,585 @@ class _DashboardState extends State<Dashboard> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: .75,
-        child: Column(
-          children: [
-            Text('Mes compteurs', style: Theme.of(ctx).textTheme.headlineSmall),
-            Expanded(
-              child: PagedList(
-                load: widget.api.meters,
-                empty: 'Aucun compteur disponible.',
-                tile: (row) => ListTile(
-                  leading: const Icon(Icons.electric_meter_outlined),
-                  title: Text('${row['displayName'] ?? 'Compteur'}'),
-                  subtitle: Text('${row['externalId'] ?? ''}'),
-                  onTap: () => Navigator.pop(ctx, row),
+      backgroundColor: EtColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: FractionallySizedBox(
+          heightFactor: .78,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const EtEyebrow('Compteurs enregistrés', dot: true),
+                const SizedBox(height: 6),
+                Text(
+                  'Mes compteurs',
+                  style: Theme.of(ctx).textTheme.headlineSmall,
                 ),
-              ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: PagedList(
+                    load: widget.api.meters,
+                    empty: 'Aucun compteur disponible.',
+                    emptyIcon: Icons.electric_meter_outlined,
+                    tile: (row) {
+                      final isSelected = meter?['id'] == row['id'];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: isSelected
+                              ? EtColors.surfaceSoft
+                              : EtColors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? EtColors.teal
+                                  : EtColors.border,
+                              width: isSelected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: EtColors.tealSoft,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.electric_meter_outlined,
+                                color: EtColors.teal,
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(
+                              '${row['displayName'] ?? 'Compteur'}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: EtColors.ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${row['externalId'] ?? ''}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: EtColors.muted,
+                              ),
+                            ),
+                            trailing: isSelected
+                                ? const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: EtColors.teal,
+                                  )
+                                : const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: EtColors.subtle,
+                                  ),
+                            onTap: () => Navigator.pop(ctx, row),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
     if (mounted && selected != null) _selectMeter(selected);
   }
 
-  Widget measuredCard() {
+  Widget _brandHeader() => ListenableBuilder(
+    listenable: estimate,
+    builder: (_, _) {
+      final isOffline =
+          estimate.notice != null && estimate.notice!.contains('Hors ligne');
+      return Container(
+        decoration: const BoxDecoration(
+          color: Color(0xEBFFFFFF),
+          border: Border(bottom: BorderSide(color: Color(0xFFE6EFF1))),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        child: Row(
+          children: [
+            const EnergyTwinLogo(size: 38),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(
+                          text: 'EnergyTwin ',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: EtColors.ink,
+                          ),
+                        ),
+                        const TextSpan(
+                          text: 'Smart',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: EtColors.teal,
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    titles[tab],
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: EtColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            EtStatusPill(
+              label: isOffline ? 'Hors ligne' : 'Suivi actif',
+              background: isOffline ? EtColors.warmSoft : EtColors.tealSoft,
+              foreground: isOffline ? EtColors.warmInk : EtColors.tealDeep,
+              borderColor: isOffline
+                  ? const Color(0xFFF6D4BE)
+                  : EtColors.tealBorder,
+              icon: isOffline
+                  ? Icons.wifi_off_rounded
+                  : Icons.sensors_rounded,
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _meterSelectorBar() {
+    final hasMeter = meter != null;
+    final extId = meter?['externalId'] as String?;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Material(
+        color: EtColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: hasMeter ? EtColors.tealBorder : EtColors.border,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: choose,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: hasMeter ? EtColors.tealSoft : EtColors.canvas,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    Icons.electric_meter_outlined,
+                    size: 20,
+                    color: hasMeter ? EtColors.teal : EtColors.muted,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        meter?['displayName'] as String? ??
+                            'Choisir un compteur',
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: EtColors.ink,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (extId != null)
+                        Text(
+                          extId,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: EtColors.muted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: EtColors.canvas,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(
+                    Icons.expand_more_rounded,
+                    size: 18,
+                    color: EtColors.inkSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _lastEstimateCard(Json last) {
+    final lastKind = kindLabel(last['historical']);
+    final isHist = last['historical'] == true;
+    return EtPanel(
+      gradient: LinearGradient(
+        colors: isHist
+            ? const [Color(0xFFFFFFFF), Color(0xFFFFF8EE)]
+            : const [Color(0xFFFFFFFF), Color(0xFFEFFCF9), Color(0xFFFFF5EE)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderColor: isHist ? const Color(0xFFF3DEC1) : EtColors.tealBorder,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: isHist ? EtColors.amberSoft : EtColors.warmSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  isHist ? Icons.history_rounded : Icons.bolt_rounded,
+                  size: 18,
+                  color: isHist ? EtColors.amberInk : EtColors.warm,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  lastKind == null
+                      ? 'Dernière estimation'
+                      : 'Dernière estimation · $lastKind',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: EtColors.inkSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount(last['result']?['predicted_kwh']),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.9,
+                color: EtColors.ink,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            "${meterLabel(last['name'], last['external_id'])} · ${date(last['forecast_for'])}",
+            style: const TextStyle(fontSize: 12, color: EtColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _jobStatusCard(Json job) {
+    final status = job['status'] as String?;
+    final label = switch (status) {
+      'LOCAL' => 'En attente d’envoi',
+      'PENDING' => 'Votre demande est en attente',
+      'RUNNING' => 'Calcul de votre estimation',
+      'COMPLETED' => 'Votre estimation est disponible',
+      'FAILED' => 'Impossible de calculer votre estimation',
+      'REFUSED' => 'Le service a refusé la demande (HTTP ${job['http']}).',
+      _ => '',
+    };
+    final (icon, iconColor, iconBg, borderColor) = switch (status) {
+      'COMPLETED' => (
+        Icons.check_circle_outline_rounded,
+        EtColors.success,
+        EtColors.successSoft,
+        EtColors.successBorder,
+      ),
+      'FAILED' || 'REFUSED' => (
+        Icons.error_outline_rounded,
+        EtColors.error,
+        EtColors.errorSoft,
+        EtColors.errorBorder,
+      ),
+      'RUNNING' => (
+        Icons.autorenew_rounded,
+        EtColors.teal,
+        EtColors.tealSoft,
+        EtColors.tealBorder,
+      ),
+      _ => (
+        Icons.schedule_rounded,
+        EtColors.warmInk,
+        EtColors.warmSoft,
+        const Color(0xFFF3DEC1),
+      ),
+    };
+    final jobDetails = <String>[
+      meterLabel(job['name'], job['external_id']),
+      ?kindLabel(job['historical']),
+      if (job['forecast_for'] != null) date(job['forecast_for']),
+    ];
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      child: EtPanel(
+        key: ValueKey('$status-${job['request_id']}'),
+        borderColor: borderColor,
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, size: 20, color: iconColor),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: EtColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        jobDetails.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: EtColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (estimate.active) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: const LinearProgressIndicator(
+                  minHeight: 4,
+                  backgroundColor: EtColors.tealSoft,
+                  valueColor: AlwaysStoppedAnimation(EtColors.teal),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _observationsOverview(Json? last) {
     final current = meter;
-    final future = latestObservation;
+    final future = recentObservations;
     if (current == null || future == null) return const SizedBox.shrink();
-    return FutureBuilder<Json?>(
+
+    final lastMatchesMeter =
+        last != null &&
+        (last['meter_id'] == null || last['meter_id'] == current['id']);
+    final predictedVal = lastMatchesMeter
+        ? _asDouble(last['result']?['predicted_kwh'])
+        : null;
+
+    return FutureBuilder<List<Json>>(
       future: future,
       builder: (ctx, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Card(
-            child: ListTile(
-              leading: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              title: Text('Dernière consommation mesurée'),
-              subtitle: Text('Chargement...'),
+          return const EtPanel(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: EtColors.teal,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Chargement de la dernière consommation mesurée...',
+                    style: TextStyle(fontSize: 13, color: EtColors.muted),
+                  ),
+                ),
+              ],
             ),
           );
         }
         if (snapshot.hasError) {
-          return Card(
-            child: ListTile(
-              leading: const Icon(Icons.show_chart),
-              title: const Text('Dernière consommation mesurée'),
-              subtitle: Text(
-                snapshot.error is Offline
-                    ? 'Indisponible hors ligne'
-                    : 'Lecture impossible',
-              ),
-              trailing: IconButton(
-                tooltip: 'Actualiser la mesure',
-                onPressed: () => _selectMeter(current),
-                icon: const Icon(Icons.refresh),
-              ),
-            ),
-          );
-        }
-        final reading = snapshot.data;
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.show_chart),
-            title: Text(
-              reading == null
-                  ? 'Aucun relevé disponible'
-                  : amount(reading['consumptionKwh']),
-            ),
-            subtitle: Text(
-              reading == null
-                  ? 'Dernière consommation mesurée'
-                  : 'Dernière consommation mesurée · ${date(reading['intervalStartUtc'])}',
-            ),
+          return EtMetricTile(
+            label: 'Dernière consommation mesurée',
+            value: '—',
+            subtitle: snapshot.error is Offline
+                ? 'Indisponible hors ligne'
+                : 'Lecture impossible',
+            icon: Icons.show_chart_rounded,
+            iconColor: EtColors.warmInk,
+            iconBg: EtColors.warmSoft,
+            glowColor: const Color(0xFFFFDFB1),
             trailing: IconButton(
               tooltip: 'Actualiser la mesure',
               onPressed: () => _selectMeter(current),
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh_rounded, size: 19),
             ),
+          );
+        }
+
+        final rows = snapshot.data ?? const <Json>[];
+        final latest = rows.isEmpty ? null : rows.first;
+        final points = parseConsumptionPoints(rows);
+
+        final measuredTile = EtMetricTile(
+          label: 'Dernière consommation mesurée',
+          value: latest == null
+              ? 'Aucun relevé'
+              : amount(latest['consumptionKwh']),
+          subtitle: latest == null
+              ? 'Aucun relevé enregistré'
+              : date(latest['intervalStartUtc']),
+          icon: Icons.show_chart_rounded,
+          iconColor: EtColors.teal,
+          iconBg: EtColors.tealSoft,
+          glowColor: const Color(0xFFB9F8ED),
+          trailing: IconButton(
+            tooltip: 'Actualiser la mesure',
+            onPressed: () => _selectMeter(current),
+            icon: const Icon(Icons.refresh_rounded, size: 19),
           ),
+        );
+
+        if (points.length < 2) return measuredTile;
+
+        final avg =
+            points.map((p) => p.kwh).reduce((a, b) => a + b) / points.length;
+        final peak = points.map((p) => p.kwh).reduce(max);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            measuredTile,
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: EtMetricTile(
+                    label: 'Moyenne récente',
+                    value: _compactKwh(avg),
+                    subtitle: 'Sur ${points.length} relevés horaires',
+                    icon: Icons.analytics_outlined,
+                    iconColor: EtColors.indigo,
+                    iconBg: EtColors.indigoSoft,
+                    glowColor: const Color(0xFFD0E6FF),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: EtMetricTile(
+                    label: 'Pic mesuré',
+                    value: _compactKwh(peak),
+                    subtitle: 'Maximum récent',
+                    icon: Icons.trending_up_rounded,
+                    iconColor: EtColors.warmInk,
+                    iconBg: EtColors.warmSoft,
+                    glowColor: const Color(0xFFFFDFB1),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            EtPanel(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const EtEyebrow('Consommation mesurée'),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Courbe horaire récente',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: EtColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ConsumptionTrendChart(
+                    points: points,
+                    predictedKwh: predictedVal,
+                  ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
@@ -203,108 +710,154 @@ class _DashboardState extends State<Dashboard> {
   Widget summary() {
     final job = estimate.job;
     final last = estimate.last;
-    final label = switch (job?['status']) {
-      'LOCAL' => 'En attente d’envoi',
-      'PENDING' => 'Votre demande est en attente',
-      'RUNNING' => 'Calcul de votre estimation',
-      'COMPLETED' => 'Votre estimation est disponible',
-      'FAILED' => 'Impossible de calculer votre estimation',
-      'REFUSED' => 'Le service a refusé la demande (HTTP ${job?['http']}).',
-      _ => '',
-    };
-    final lastKind = kindLabel(last?['historical']);
-    final jobMeter = job == null
-        ? null
-        : meterLabel(job['name'], job['external_id']);
-    final jobDetails = <String>[
-      ?jobMeter,
-      ?kindLabel(job?['historical']),
-      if (job?['forecast_for'] != null) date(job!['forecast_for']),
-    ];
     final activeForOtherMeter =
         estimate.active &&
         meter != null &&
         job?['meter_id'] is String &&
         job!['meter_id'] != meter!['id'];
+    final canStart =
+        meter != null && estimate.ready && !estimate.busy && !estimate.active;
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
       children: [
-        measuredCard(),
-        if (last != null)
-          Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    lastKind == null
-                        ? 'Dernière estimation'
-                        : 'Dernière estimation · $lastKind',
-                  ),
-                  Text(
-                    amount(last['result']?['predicted_kwh']),
-                    style: Theme.of(context).textTheme.displaySmall,
-                  ),
-                  Text(
-                    "${meterLabel(last['name'], last['external_id'])} · ${date(last['forecast_for'])}",
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (job != null)
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    estimate.active ? Icons.schedule : Icons.receipt_long,
-                  ),
-                  title: Text(label),
-                  subtitle: Text(jobDetails.join(' · ')),
+        EtPanel(
+          gradient: EtColors.heroGradient,
+          borderColor: const Color(0xFFE0EFEC),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const EtEyebrow('Pilotage énergétique', dot: true),
+              const SizedBox(height: 8),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(
+                      text: 'Votre énergie, ',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
+                        height: 1.15,
+                        color: EtColors.ink,
+                      ),
+                    ),
+                    const TextSpan(
+                      text: 'en perspective.',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
+                        height: 1.15,
+                        color: EtColors.teal,
+                      ),
+                    ),
+                  ],
                 ),
-                if (estimate.active) const LinearProgressIndicator(),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                meter == null
+                    ? 'Choisissez un compteur pour estimer sa consommation.'
+                    : 'Lancez une estimation intelligente pour l’heure courante ou consultez vos relevés.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: EtColors.muted,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: canStart
+                      ? () => estimate.start(
+                          meter!['id'],
+                          '${meter!['displayName'] ?? 'Compteur'}',
+                          externalId: meter!['externalId'] as String?,
+                        )
+                      : null,
+                  icon: const Icon(Icons.bolt_rounded),
+                  label: const Text('Estimer ma consommation'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (activeForOtherMeter) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: EtColors.amberSoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFF3D5A5)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline_rounded, color: EtColors.amberInk),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Une demande est déjà en cours pour un autre compteur.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: EtColors.amberInk,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
-        if (activeForOtherMeter)
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Une demande est déjà en cours pour un autre compteur.'),
-          ),
-        if (estimate.notice != null)
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: Text(estimate.notice!),
-            trailing: !estimate.ready
-                ? TextButton(
+        ],
+        if (estimate.notice != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: EtColors.warmSoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFF6D4BE)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  estimate.notice!.contains('Hors ligne')
+                      ? Icons.wifi_off_rounded
+                      : Icons.info_outline_rounded,
+                  color: EtColors.warmInk,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    estimate.notice!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: EtColors.warmInk,
+                    ),
+                  ),
+                ),
+                if (!estimate.ready)
+                  TextButton(
                     onPressed: estimate.restore,
                     child: const Text('Réessayer'),
-                  )
-                : null,
+                  ),
+              ],
+            ),
           ),
-        if (meter == null)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Choisissez un compteur pour estimer sa consommation.'),
-          ),
-        FilledButton.icon(
-          onPressed:
-              meter != null &&
-                  estimate.ready &&
-                  !estimate.busy &&
-                  !estimate.active
-              ? () => estimate.start(
-                  meter!['id'],
-                  '${meter!['displayName'] ?? 'Compteur'}',
-                  externalId: meter!['externalId'] as String?,
-                )
-              : null,
-          icon: const Icon(Icons.bolt),
-          label: const Text('Estimer ma consommation'),
-        ),
+        ],
+        if (last != null) ...[
+          const SizedBox(height: 12),
+          _lastEstimateCard(last),
+        ],
+        if (job != null) ...[const SizedBox(height: 12), _jobStatusCard(job)],
+        if (meter != null) ...[
+          const SizedBox(height: 12),
+          _observationsOverview(last),
+        ],
       ],
     );
   }
@@ -324,47 +877,280 @@ class _DashboardState extends State<Dashboard> {
         'Aucune prévision archivée.',
         'Aucune alerte.',
       ][tab],
+      emptyIcon: [
+        Icons.home_outlined,
+        Icons.show_chart_rounded,
+        Icons.history_rounded,
+        Icons.notifications_none_rounded,
+      ][tab],
+      emptyHint: [
+        null,
+        'Les relevés horaires enregistrés pour ce compteur apparaîtront ici.',
+        'Lancez une estimation depuis le tableau de bord pour alimenter votre historique.',
+        'Aucun dépassement de seuil détecté pour ce compteur.',
+      ][tab],
+      headerBuilder: tab == 1
+          ? (rows) {
+              final points = parseConsumptionPoints(rows);
+              if (points.length < 2) return null;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: EtPanel(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const EtEyebrow('Relevés horaires'),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Consommation par heure',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: EtColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ConsumptionBarChart(points: points),
+                    ],
+                  ),
+                ),
+              );
+            }
+          : null,
       tile: (row) {
         if (tab == 1) {
-          return ListTile(
-            title: Text(amount(row['consumptionKwh'])),
-            subtitle: Text(date(row['intervalStartUtc'])),
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: EtPanel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: EtColors.tealSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.show_chart_rounded,
+                      size: 18,
+                      color: EtColors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          amount(row['consumptionKwh']),
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: EtColors.ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          date(row['intervalStartUtc']),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: EtColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           );
         }
         if (tab == 2) {
-          final runKind = kindLabel(isHistoricalRun(row));
-          return ListTile(
-            title: Text(
-              row['status'] == 'FAILED'
-                  ? 'Calcul échoué'
-                  : amount(row['predicted_kwh']),
-            ),
-            subtitle: Text(
-              runKind == null
-                  ? date(row['forecast_for'])
-                  : '${date(row['forecast_for'])} · $runKind',
+          final isFailed = row['status'] == 'FAILED';
+          final hist = isHistoricalRun(row);
+          final runKind = kindLabel(hist);
+          final actual = row['actual_kwh'];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: EtPanel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: isFailed
+                          ? EtColors.errorSoft
+                          : hist == true
+                          ? EtColors.amberSoft
+                          : EtColors.tealSoft,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      isFailed
+                          ? Icons.error_outline_rounded
+                          : hist == true
+                          ? Icons.history_rounded
+                          : Icons.bolt_rounded,
+                      size: 19,
+                      color: isFailed
+                          ? EtColors.error
+                          : hist == true
+                          ? EtColors.amberInk
+                          : EtColors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isFailed
+                              ? 'Calcul échoué'
+                              : amount(row['predicted_kwh']),
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: isFailed ? EtColors.error : EtColors.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          runKind == null
+                              ? date(row['forecast_for'])
+                              : '${date(row['forecast_for'])} · $runKind',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: EtColors.muted,
+                          ),
+                        ),
+                        if (actual != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Mesuré · ${amount(actual)}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: EtColors.tealDeep,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (runKind != null) ...[
+                    const SizedBox(width: 8),
+                    EtStatusPill(
+                      label: hist == true ? 'Historique' : 'Actuelle',
+                      background: hist == true
+                          ? EtColors.amberSoft
+                          : EtColors.tealSoft,
+                      foreground: hist == true
+                          ? EtColors.amberInk
+                          : EtColors.tealDeep,
+                    ),
+                  ],
+                ],
+              ),
             ),
           );
         }
-        final state = switch (row['status']) {
-          'OPEN' => 'Ouverte',
-          'ACKNOWLEDGED' => 'Prise en compte',
-          'RESOLVED' => 'Résolue',
-          _ => 'État inconnu',
+        final (state, bg, fg) = switch (row['status']) {
+          'OPEN' => ('Ouverte', EtColors.warmSoft, EtColors.warmInk),
+          'ACKNOWLEDGED' => (
+            'Prise en compte',
+            EtColors.indigoSoft,
+            EtColors.indigo,
+          ),
+          'RESOLVED' => ('Résolue', EtColors.successSoft, EtColors.success),
+          _ => ('État inconnu', EtColors.canvas, EtColors.muted),
         };
-        return ExpansionTile(
-          title: Text('Seuil dépassé · $state'),
-          subtitle: Text(date(row['detected_at'])),
-          children: [
-            ListTile(
-              title: Text("Estimation · ${amount(row['predicted_kwh'])}"),
-              subtitle: Text([
-                "Seuil · ${amount(row['threshold_snapshot_kwh'])}",
-                if (row['forecast_for'] != null)
-                  "Heure visée · ${date(row['forecast_for'])}",
-              ].join(' · ')),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: EtPanel(
+            padding: EdgeInsets.zero,
+            child: Theme(
+              data: Theme.of(
+                context,
+              ).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.notifications_active_outlined,
+                    size: 18,
+                    color: fg,
+                  ),
+                ),
+                title: Text(
+                  'Seuil dépassé · $state',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: EtColors.ink,
+                  ),
+                ),
+                subtitle: Text(
+                  date(row['detected_at']),
+                  style: const TextStyle(fontSize: 12, color: EtColors.muted),
+                ),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: EtColors.canvas,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: EtColors.borderSoft),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Estimation · ${amount(row['predicted_kwh'])}",
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: EtColors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            "Seuil · ${amount(row['threshold_snapshot_kwh'])}",
+                            if (row['forecast_for'] != null)
+                              "Heure visée · ${date(row['forecast_for'])}",
+                          ].join(' · '),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: EtColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         );
       },
     );
@@ -372,58 +1158,83 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(titles[tab])),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.electric_meter_outlined),
-                title: Text(meter?['displayName'] ?? 'Choisir un compteur'),
-                subtitle: meter?['externalId'] != null
-                    ? Text(meter!['externalId'])
-                    : null,
-                trailing: const Icon(Icons.expand_more),
-                onTap: choose,
+    body: Container(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0.85, -0.95),
+          radius: 1.15,
+          colors: [Color(0x1FF9A06E), EtColors.canvas],
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            _brandHeader(),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(
+                    children: [
+                      _meterSelectorBar(),
+                      Expanded(
+                        child: tab == 0
+                            ? ListenableBuilder(
+                                listenable: estimate,
+                                builder: (_, _) => summary(),
+                              )
+                            : meter == null
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: EtEmptyBox(
+                                    icon: Icons.electric_meter_outlined,
+                                    message: 'Sélectionnez un compteur',
+                                    hint:
+                                        'Choisissez un compteur pour afficher ses données.',
+                                    onRefresh: choose,
+                                  ),
+                                ),
+                              )
+                            : records(meter!['id']),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const Divider(height: 1),
-              Expanded(
-                child: tab == 0
-                    ? ListenableBuilder(
-                        listenable: estimate,
-                        builder: (_, _) => summary(),
-                      )
-                    : meter == null
-                    ? Center(
-                        child: TextButton(
-                          onPressed: choose,
-                          child: const Text('Sélectionner un compteur'),
-                        ),
-                      )
-                    : records(meter!['id']),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: tab,
-      onDestinationSelected: (i) => setState(() => tab = i),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          label: 'Accueil',
-        ),
-        NavigationDestination(icon: Icon(Icons.show_chart), label: 'Relevés'),
-        NavigationDestination(icon: Icon(Icons.history), label: 'Historique'),
-        NavigationDestination(
-          icon: Icon(Icons.notifications_outlined),
-          label: 'Alertes',
-        ),
-      ],
+    bottomNavigationBar: Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: EtColors.border)),
+      ),
+      child: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded),
+            label: 'Accueil',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.show_chart_rounded),
+            label: 'Relevés',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_rounded),
+            label: 'Historique',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.notifications_outlined),
+            selectedIcon: Icon(Icons.notifications_rounded),
+            label: 'Alertes',
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -432,12 +1243,20 @@ class PagedList extends StatefulWidget {
   final Future<DataPage> Function(int) load;
   final Widget Function(Json) tile;
   final String empty;
+  final IconData emptyIcon;
+  final String? emptyHint;
+  final Widget? Function(List<Json>)? headerBuilder;
+
   const PagedList({
     super.key,
     required this.load,
     required this.tile,
     required this.empty,
+    this.emptyIcon = Icons.inbox_outlined,
+    this.emptyHint,
+    this.headerBuilder,
   });
+
   @override
   State<PagedList> createState() => _PagedListState();
 }
@@ -445,80 +1264,106 @@ class PagedList extends StatefulWidget {
 class _PagedListState extends State<PagedList> {
   int index = 0;
   late Future<DataPage> page = widget.load(index);
+
   void go(int n) => setState(() {
     index = n;
     page = widget.load(n);
   });
+
   @override
   Widget build(BuildContext context) => FutureBuilder<DataPage>(
     future: page,
     builder: (ctx, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(
+          child: CircularProgressIndicator(color: EtColors.teal),
+        );
       }
       if (snapshot.hasError) {
+        final isOffline = snapshot.error is Offline;
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                snapshot.error is Offline
-                    ? 'Hors ligne. Vérifiez votre connexion.'
-                    : 'Lecture impossible.',
-              ),
-              TextButton(
-                onPressed: () => go(index),
-                child: const Text('Réessayer'),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: EtEmptyBox(
+              icon: isOffline
+                  ? Icons.wifi_off_rounded
+                  : Icons.cloud_off_rounded,
+              message: isOffline
+                  ? 'Hors ligne. Vérifiez votre connexion.'
+                  : 'Lecture impossible.',
+              onRefresh: () => go(index),
+            ),
           ),
         );
       }
       final data = snapshot.requireData;
+      final header = data.rows.isEmpty
+          ? null
+          : widget.headerBuilder?.call(data.rows);
       return Column(
         children: [
           Expanded(
             child: data.rows.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(widget.empty),
-                        TextButton.icon(
-                          onPressed: () => go(index),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Actualiser'),
-                        ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: EtEmptyBox(
+                        icon: widget.emptyIcon,
+                        message: widget.empty,
+                        hint: widget.emptyHint,
+                        onRefresh: () => go(index),
+                      ),
                     ),
                   )
                 : ListView.builder(
                     key: ValueKey(index),
-                    itemCount: data.rows.length,
-                    itemBuilder: (_, i) => widget.tile(data.rows[i]),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    itemCount: data.rows.length + (header == null ? 0 : 1),
+                    itemBuilder: (_, i) {
+                      if (header != null && i == 0) return header;
+                      return widget.tile(
+                        data.rows[header == null ? i : i - 1],
+                      );
+                    },
                   ),
           ),
           if (data.pages > 0)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  tooltip: 'Précédente',
-                  onPressed: index > 0 ? () => go(index - 1) : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Text('Page ${index + 1} sur ${data.pages}'),
-                IconButton(
-                  tooltip: 'Suivante',
-                  onPressed: index + 1 < data.pages ? () => go(index + 1) : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-                IconButton(
-                  tooltip: 'Actualiser',
-                  onPressed: () => go(index),
-                  icon: const Icon(Icons.refresh),
-                ),
-              ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: const BoxDecoration(
+                color: EtColors.surface,
+                border: Border(top: BorderSide(color: EtColors.borderSoft)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Précédente',
+                    onPressed: index > 0 ? () => go(index - 1) : null,
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Text(
+                    'Page ${index + 1} sur ${data.pages}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: EtColors.inkSecondary,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Suivante',
+                    onPressed: index + 1 < data.pages
+                        ? () => go(index + 1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Actualiser',
+                    onPressed: () => go(index),
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                  ),
+                ],
+              ),
             ),
         ],
       );
