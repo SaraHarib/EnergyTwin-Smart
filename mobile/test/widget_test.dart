@@ -65,7 +65,7 @@ void main() {
           r.url.queryParameters['size'],
           r.url.path == '/api/v1/meters' ? '100' : '20',
         );
-        final archive = r.url.path.endsWith('/forecasts');
+        final archive = r.url.path.endsWith('/forecasts/requests');
         final spring = r.url.path.contains('/meters');
         if (!spring) expect(r.url.queryParameters['meter_id'], 'm1');
         return reply({
@@ -88,7 +88,7 @@ void main() {
     expect(routes, [
       '/api/v1/meters',
       '/api/v1/meters/m1/observations',
-      '/api/v1/forecasts',
+      '/api/v1/forecasts/requests',
       '/api/v1/alerts',
     ]);
   });

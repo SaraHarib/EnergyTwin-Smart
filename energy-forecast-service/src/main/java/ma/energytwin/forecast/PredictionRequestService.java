@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -108,6 +109,56 @@ class PredictionRequestService {
         }
 
         return get(existing.id());
+    }
+
+    @Transactional(
+        readOnly = true,
+        isolation = Isolation.REPEATABLE_READ
+    )
+    public PredictionRequestApi.HistoryPage list(
+        UUID meterId, int page, int size
+    ) {
+        if (meterId == null || page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Invalid history parameters"
+            );
+        }
+
+        long count = jdbc.sql("""
+            SELECT count(*)
+            FROM prediction_requests
+            WHERE meter_id = :meter
+              AND status = 'COMPLETED'
+            """)
+            .param("meter", meterId)
+            .query(Long.class).single();
+
+        var forecasts = jdbc.sql("""
+            SELECT p.id, p.status, p.forecast_for,
+                   p.historical, p.predicted_kwh, e.actual_kwh
+            FROM prediction_requests p
+            LEFT JOIN forecast_evaluations e
+                ON e.run_id = p.selected_run_id
+            WHERE p.meter_id = :meter
+              AND p.status = 'COMPLETED'
+            ORDER BY p.forecast_for DESC, p.created_at DESC, p.id DESC
+            LIMIT :size OFFSET :offset
+            """)
+            .param("meter", meterId)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((rs, row) -> new PredictionRequestApi.HistoryItem(
+                rs.getObject("id", UUID.class),
+                rs.getString("status"),
+                rs.getObject("forecast_for", OffsetDateTime.class).toInstant(),
+                rs.getBoolean("historical"),
+                rs.getBigDecimal("predicted_kwh"),
+                rs.getBigDecimal("actual_kwh")
+            )).list();
+
+        return new PredictionRequestApi.HistoryPage(
+            forecasts, page, size, count, Math.ceilDiv(count, size)
+        );
     }
 
     public PredictionRequestApi.Prediction get(UUID id) {

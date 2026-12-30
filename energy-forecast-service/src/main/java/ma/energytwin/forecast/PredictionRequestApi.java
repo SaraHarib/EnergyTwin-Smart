@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 import java.net.URI;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -42,6 +43,32 @@ public class PredictionRequestApi {
             ))
             .body(prediction);
     }
+
+    @GetMapping
+    public HistoryPage list(
+        @RequestParam("meter_id") UUID meterId,
+        @RequestParam(name = "page", defaultValue = "0") int page,
+        @RequestParam(name = "size", defaultValue = "20") int size
+    ) {
+        return service.list(meterId, page, size);
+    }
+
+    record HistoryPage(
+        List<HistoryItem> forecasts,
+        int page,
+        int size,
+        @JsonProperty("total_elements") long totalElements,
+        @JsonProperty("total_pages") long totalPages
+    ) {}
+
+    record HistoryItem(
+        @JsonProperty("request_id") UUID requestId,
+        String status,
+        @JsonProperty("forecast_for") Instant forecastFor,
+        boolean historical,
+        @JsonProperty("predicted_kwh") BigDecimal predictedKwh,
+        @JsonProperty("actual_kwh") BigDecimal actualKwh
+    ) {}
 
     @GetMapping("/{id}")
     public Prediction get(@PathVariable("id") UUID id) {

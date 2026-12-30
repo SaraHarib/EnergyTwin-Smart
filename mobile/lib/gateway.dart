@@ -93,7 +93,7 @@ class Gateway {
   Future<DataPage> observations(String id, int page) =>
       _page('meters/$id/observations', page, spring: true);
   Future<DataPage> archive(String id, int page) =>
-      _page('forecasts', page, meter: id, archive: true);
+      _page('forecasts/requests', page, meter: id, archive: true);
   Future<DataPage> alerts(String id, int page) =>
       _page('alerts', page, meter: id);
 
