@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'auth.dart';
 import 'charts.dart';
 import 'estimate.dart';
 import 'gateway.dart';
@@ -9,24 +10,296 @@ import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final url = Gateway.configuredUrl();
-  final api = Gateway(url, http.Client());
+  final gatewayUrl = Gateway.configuredUrl();
+  final httpClient = http.Client();
+  final auth = AuthController(
+    config: AuthConfig.fromEnvironment(),
+    store: SecureTokenStore(),
+    httpClient: httpClient,
+  );
+  final api = Gateway(
+    gatewayUrl,
+    httpClient,
+    tokenProvider: auth.getValidAccessToken,
+    onUnauthorized: auth.expireSession,
+  );
   runApp(
-    EnergyTwin(api: api, estimate: Estimate(api, Journal.forGateway(url))),
+    EnergyTwin.authenticated(
+      auth: auth,
+      api: api,
+      journalForUser: (sub) => Journal.forUser(gatewayUrl, sub),
+    ),
   );
 }
 
-class EnergyTwin extends StatelessWidget {
+class EnergyTwin extends StatefulWidget {
   final Gateway api;
-  final Estimate estimate;
-  const EnergyTwin({super.key, required this.api, required this.estimate});
+  final Estimate? estimate;
+  final AuthController? auth;
+  final Journal Function(String userSub)? journalForUser;
+
+  const EnergyTwin({
+    super.key,
+    required this.api,
+    required Estimate this.estimate,
+  }) : auth = null,
+       journalForUser = null;
+
+  const EnergyTwin.authenticated({
+    super.key,
+    required AuthController this.auth,
+    required this.api,
+    required Journal Function(String userSub) this.journalForUser,
+  }) : estimate = null;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'EnergyTwin Smart',
-    debugShowCheckedModeBanner: false,
-    theme: buildEnergyTwinTheme(),
-    home: Dashboard(api: api, estimate: estimate),
+  State<EnergyTwin> createState() => _EnergyTwinState();
+}
+
+class _EnergyTwinState extends State<EnergyTwin> {
+  String? _activeSub;
+  Estimate? _userEstimate;
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = widget.auth;
+    if (auth != null) {
+      auth.addListener(_syncUserScope);
+      auth.restore();
+      _syncUserScope();
+    }
+  }
+
+  void _syncUserScope() {
+    final nextSub = widget.auth?.session?.sub;
+    if (nextSub == _activeSub) return;
+    _userEstimate?.dispose();
+    _userEstimate = null;
+    _activeSub = nextSub;
+    if (nextSub != null && widget.journalForUser != null) {
+      _userEstimate = Estimate(widget.api, widget.journalForUser!(nextSub));
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.auth?.removeListener(_syncUserScope);
+    _userEstimate?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = widget.auth;
+    Widget home;
+    if (auth == null) {
+      home = Dashboard(api: widget.api, estimate: widget.estimate!);
+    } else {
+      home = ListenableBuilder(
+        listenable: auth,
+        builder: (_, _) {
+          if (!auth.initialized) {
+            return const _SplashScreen();
+          }
+          final session = auth.session;
+          if (session == null || _userEstimate == null) {
+            return LoginScreen(auth: auth);
+          }
+          return Dashboard(
+            key: ValueKey(session.sub),
+            api: widget.api,
+            estimate: _userEstimate!,
+            session: session,
+            onLogout: auth.logout,
+            ownsEstimate: false,
+          );
+        },
+      );
+    }
+
+    return MaterialApp(
+      title: 'EnergyTwin Smart',
+      debugShowCheckedModeBanner: false,
+      theme: buildEnergyTwinTheme(),
+      home: home,
+    );
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          EnergyTwinLogo(size: 56),
+          SizedBox(height: 16),
+          CircularProgressIndicator(color: EtColors.teal),
+        ],
+      ),
+    ),
+  );
+}
+
+class LoginScreen extends StatelessWidget {
+  final AuthController auth;
+  const LoginScreen({super.key, required this.auth});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Container(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0.85, -0.95),
+          radius: 1.15,
+          colors: [Color(0x22F9A06E), EtColors.canvas],
+        ),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: EtPanel(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        EnergyTwinLogo(size: 46),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: 'EnergyTwin ',
+                                      style: TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        color: EtColors.ink,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text: 'Smart',
+                                      style: TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        color: EtColors.teal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                'Suivi énergétique sécurisé',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: EtColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const EtEyebrow('Keycloak · OIDC + PKCE', dot: true),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Connectez-vous à votre espace',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        color: EtColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Accédez à vos compteurs, vos estimations horaires et vos alertes. Vos demandes locales restent séparées par compte.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: EtColors.muted,
+                        height: 1.45,
+                      ),
+                    ),
+                    if (auth.error != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: EtColors.errorSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: EtColors.errorBorder),
+                        ),
+                        child: Text(
+                          auth.error!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: EtColors.error,
+                          ),
+                        ),
+                      ),
+                    ] else if (auth.notice != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: EtColors.tealSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: EtColors.tealBorder),
+                        ),
+                        child: Text(
+                          auth.notice!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: EtColors.tealDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                      onPressed: auth.busy ? null : auth.login,
+                      icon: auth.busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.login_rounded),
+                      label: Text(
+                        auth.busy
+                            ? 'Connexion en cours...'
+                            : 'Se connecter avec Keycloak',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -78,7 +351,17 @@ String meterLabel(dynamic name, dynamic externalId) {
 class Dashboard extends StatefulWidget {
   final Gateway api;
   final Estimate estimate;
-  const Dashboard({super.key, required this.api, required this.estimate});
+  final AuthSession? session;
+  final Future<void> Function()? onLogout;
+  final bool ownsEstimate;
+  const Dashboard({
+    super.key,
+    required this.api,
+    required this.estimate,
+    this.session,
+    this.onLogout,
+    this.ownsEstimate = true,
+  });
 
   @override
   State<Dashboard> createState() => _DashboardState();
@@ -106,8 +389,66 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   void dispose() {
-    estimate.dispose();
+    if (widget.ownsEstimate) {
+      estimate.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _showAccountSheet() async {
+    final session = widget.session;
+    if (session == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: EtColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const EtEyebrow('Compte connecté', dot: true),
+              const SizedBox(height: 6),
+              Text(
+                session.name,
+                style: Theme.of(ctx).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                session.email ?? session.username,
+                style: const TextStyle(fontSize: 13, color: EtColors.muted),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: EtStatusPill(
+                  label: session.primaryRoleLabel,
+                  background: EtColors.tealSoft,
+                  foreground: EtColors.tealDeep,
+                  borderColor: EtColors.tealBorder,
+                  icon: Icons.verified_user_outlined,
+                ),
+              ),
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await widget.onLogout?.call();
+                },
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Se déconnecter'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _selectMeter(Json selected) {
@@ -293,6 +634,17 @@ class _DashboardState extends State<Dashboard> {
                   : EtColors.tealBorder,
               icon: isOffline ? Icons.wifi_off_rounded : Icons.sensors_rounded,
             ),
+            if (widget.session != null) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Compte et déconnexion',
+                onPressed: _showAccountSheet,
+                icon: const Icon(
+                  Icons.account_circle_outlined,
+                  color: EtColors.inkSecondary,
+                ),
+              ),
+            ],
           ],
         ),
       );
@@ -606,6 +958,9 @@ class _DashboardState extends State<Dashboard> {
             value: '—',
             subtitle: snapshot.error is Offline
                 ? 'Indisponible hors ligne'
+                : snapshot.error is ApiError &&
+                      (snapshot.error as ApiError).status == 403
+                ? 'Accès refusé'
                 : 'Lecture impossible',
             icon: Icons.show_chart_rounded,
             iconColor: EtColors.warmInk,
@@ -1290,15 +1645,22 @@ class _PagedListState extends State<PagedList> {
       }
       if (snapshot.hasError) {
         final isOffline = snapshot.error is Offline;
+        final isForbidden =
+            snapshot.error is ApiError &&
+            (snapshot.error as ApiError).status == 403;
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: EtEmptyBox(
               icon: isOffline
                   ? Icons.wifi_off_rounded
+                  : isForbidden
+                  ? Icons.lock_outline_rounded
                   : Icons.cloud_off_rounded,
               message: isOffline
                   ? 'Hors ligne. Vérifiez votre connexion.'
+                  : isForbidden
+                  ? 'Accès refusé : vos droits ne permettent pas de consulter ces données.'
                   : 'Impossible de charger vos données. Réessayez.',
               onRefresh: () => go(index),
             ),

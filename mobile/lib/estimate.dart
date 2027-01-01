@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'gateway.dart';
@@ -10,10 +11,20 @@ import 'gateway.dart';
 class Journal {
   final Future<File> Function() file;
   Journal(this.file);
+
   factory Journal.forGateway(Uri base) => Journal(() async {
     final dir = await getApplicationSupportDirectory();
     final name = base64Url.encode(utf8.encode(base.toString()));
     return File('${dir.path}/estimate-$name.json');
+  });
+
+  /// Scopes local pending requests and last estimates strictly by Gateway URL and authenticated user subject.
+  factory Journal.forUser(Uri base, String userSub) => Journal(() async {
+    final dir = await getApplicationSupportDirectory();
+    final digest = sha256
+        .convert(utf8.encode('${base.toString()}|$userSub'))
+        .toString();
+    return File('${dir.path}/estimate-u-$digest.json');
   });
 
   Future<Json> read() async {
@@ -138,7 +149,10 @@ class Estimate extends ChangeNotifier {
       notice = 'Hors ligne · Reprise automatique dès que possible.';
       next = _backoff();
     } on ApiError catch (error) {
-      if (error.retryable) {
+      if (error.status == 401) {
+        // Preserve pending request in the user's journal until re-authentication.
+        notice = 'Session expirée · Reconnectez-vous pour reprendre le suivi.';
+      } else if (error.retryable) {
         notice = 'Service temporairement indisponible. Nouvel essai prévu.';
         next = _backoff();
       } else {
@@ -146,7 +160,9 @@ class Estimate extends ChangeNotifier {
           ..._data,
           'job': {...current, 'status': 'REFUSED', 'http': error.status},
         };
-        notice = null;
+        notice = error.status == 403
+            ? 'Accès refusé pour ce compteur.'
+            : null;
       }
     } catch (_) {
       notice = 'Suivi interrompu. Vérifiez le stockage et la connexion.';

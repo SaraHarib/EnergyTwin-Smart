@@ -5,8 +5,11 @@ version: 1.0.0+1
 environment:
   sdk: ^3.10.0
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  flutter_web_auth_2: ^6.1.0
   http: ^1.5.0
   path_provider: ^2.1.5
 dev_dependencies:

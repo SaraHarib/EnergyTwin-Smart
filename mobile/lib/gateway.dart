@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 typedef Json = Map<String, dynamic>;
+typedef TokenProvider = Future<String?> Function({bool forceRefresh});
 
 class ApiError implements Exception {
   final int status;
@@ -23,7 +24,15 @@ class DataPage {
 class Gateway {
   final Uri base;
   final http.Client client;
-  Gateway(this.base, this.client);
+  final TokenProvider? tokenProvider;
+  final FutureOr<void> Function()? onUnauthorized;
+
+  Gateway(
+    this.base,
+    this.client, {
+    this.tokenProvider,
+    this.onUnauthorized,
+  });
 
   static Uri configuredUrl() {
     const override = String.fromEnvironment('GATEWAY_URL');
@@ -41,22 +50,46 @@ class Gateway {
     Map<String, String>? query,
     String? body,
     String? key,
+    bool retried = false,
   }) async {
     final uri = base.resolve('/api/v1/$path').replace(queryParameters: query);
+    final headers = <String, String>{};
+    if (tokenProvider != null) {
+      final token = await tokenProvider!(forceRefresh: retried);
+      if (token == null || token.isEmpty) {
+        await onUnauthorized?.call();
+        throw const ApiError(401);
+      }
+      headers['Authorization'] = 'Bearer $token';
+    }
+    if (body != null) {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+      headers['Idempotency-Key'] = key!;
+    }
     try {
       final response =
           await (body == null
-                  ? client.get(uri)
+                  ? client.get(uri, headers: headers.isEmpty ? null : headers)
                   : client.post(
                       uri,
-                      headers: {
-                        'Content-Type': 'application/json; charset=utf-8',
-                        'Idempotency-Key': key!,
-                      },
+                      headers: headers,
                       body: body,
                       encoding: utf8,
                     ))
               .timeout(const Duration(seconds: 12));
+      if (response.statusCode == 401 && tokenProvider != null && !retried) {
+        return await _request(
+          path,
+          query: query,
+          body: body,
+          key: key,
+          retried: true,
+        );
+      }
+      if (response.statusCode == 401) {
+        await onUnauthorized?.call();
+        throw const ApiError(401);
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ApiError(response.statusCode);
       }
