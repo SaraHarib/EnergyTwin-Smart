@@ -1,0 +1,220 @@
+{
+  "realm": "energytwin",
+  "displayName": "EnergyTwin Smart",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Administrateur plateforme : gestion des compteurs, affectation des proprietaires, regles et supervision"
+      },
+      {
+        "name": "OPERATOR",
+        "description": "Operateur energetique : mesures, import CSV, previsions techniques, regles de seuil et cycle des alertes"
+      },
+      {
+        "name": "USER",
+        "description": "Resident / usager : consultation de ses compteurs, demandes de prevision asynchrones et alertes associees"
+      },
+      {
+        "name": "INTERNAL_SERVICE",
+        "description": "Compte de service technique lecture seule pour les appels internes entre microservices"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "energytwin-web",
+      "name": "EnergyTwin Smart Web (Next.js)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "rootUrl": "__WEB_PUBLIC_URL__",
+      "baseUrl": "__WEB_PUBLIC_URL__",
+      "redirectUris": [
+        "__WEB_PUBLIC_URL__/api/auth/callback",
+        "http://localhost:3000/api/auth/callback",
+        "http://127.0.0.1:3000/api/auth/callback"
+      ],
+      "webOrigins": [
+        "__WEB_PUBLIC_URL__",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "__WEB_PUBLIC_URL__/login##http://localhost:3000/login##http://127.0.0.1:3000/login"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm-roles-id-token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "energytwin-mobile",
+      "name": "EnergyTwin Smart Mobile (Flutter)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "ma.energytwin.mobile://callback",
+        "http://localhost:*",
+        "http://127.0.0.1:*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "ma.energytwin.mobile://logout##http://localhost:*##http://127.0.0.1:*"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm-roles-id-token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "energytwin-internal-client",
+      "name": "EnergyTwin Internal Services",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__INTERNAL_CLIENT_SECRET__",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true
+    }
+  ],
+  "users": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "EnergyTwin",
+      "email": "admin@energytwin.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__DEMO_ADMIN_PASSWORD__",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "username": "operator",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operateur",
+      "lastName": "EnergyTwin",
+      "email": "operator@energytwin.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__DEMO_OPERATOR_PASSWORD__",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "OPERATOR"
+      ]
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "username": "resident1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Resident",
+      "lastName": "Un",
+      "email": "resident1@energytwin.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__DEMO_USER1_PASSWORD__",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "USER"
+      ]
+    },
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "username": "resident2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Resident",
+      "lastName": "Deux",
+      "email": "resident2@energytwin.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "__DEMO_USER2_PASSWORD__",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "USER"
+      ]
+    },
+    {
+      "username": "service-account-energytwin-internal-client",
+      "enabled": true,
+      "serviceAccountClientId": "energytwin-internal-client",
+      "realmRoles": [
+        "INTERNAL_SERVICE"
+      ]
+    }
+  ]
+}

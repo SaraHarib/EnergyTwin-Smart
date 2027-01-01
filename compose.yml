@@ -13,21 +13,68 @@ services:
       test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER} -d postgres"]
       interval: 5s
       retries: 20
+
+  keycloak:
+    build:
+      context: .
+      dockerfile: infrastructure/keycloak/Dockerfile
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      KEYCLOAK_INTERNAL_CLIENT_SECRET: ${KEYCLOAK_INTERNAL_CLIENT_SECRET:?Set KEYCLOAK_INTERNAL_CLIENT_SECRET in .env}
+      KEYCLOAK_DEMO_ADMIN_PASSWORD: ${KEYCLOAK_DEMO_ADMIN_PASSWORD:?Set KEYCLOAK_DEMO_ADMIN_PASSWORD in .env}
+      KEYCLOAK_DEMO_OPERATOR_PASSWORD: ${KEYCLOAK_DEMO_OPERATOR_PASSWORD:?Set KEYCLOAK_DEMO_OPERATOR_PASSWORD in .env}
+      KEYCLOAK_DEMO_USER1_PASSWORD: ${KEYCLOAK_DEMO_USER1_PASSWORD:?Set KEYCLOAK_DEMO_USER1_PASSWORD in .env}
+      KEYCLOAK_DEMO_USER2_PASSWORD: ${KEYCLOAK_DEMO_USER2_PASSWORD:?Set KEYCLOAK_DEMO_USER2_PASSWORD in .env}
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:${KEYCLOAK_PORT:-8085}:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && response=$$(cat <&3) && [[ \"$$response\" == *'\"status\": \"UP\"'* || \"$$response\" == *'\"status\":\"UP\"'* ]]"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
   api-gateway:
     build: {context: ., dockerfile: infrastructure/Dockerfile.spring, args: {MODULE: api-gateway}}
     environment:
       METER_URL: http://meter-service:8081
       FORECAST_URL: http://energy-forecast-service:8082
       THRESHOLD_URL: http://threshold-service:8083
-    ports: ["127.0.0.1:${GATEWAY_PORT:-8080}:8080"]
-    depends_on: [meter-service, energy-forecast-service, threshold-service]
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}/realms/energytwin
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/certs
+    ports: ["${BIND_HOST:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"]
+    depends_on:
+      keycloak: {condition: service_healthy}
+      meter-service: {condition: service_started}
+      energy-forecast-service: {condition: service_started}
+      threshold-service: {condition: service_started}
+
   meter-service:
     build: {context: ., dockerfile: infrastructure/Dockerfile.spring, args: {MODULE: meter-service}}
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/meter_db
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-    depends_on: {postgres: {condition: service_healthy}}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}/realms/energytwin
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/certs
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+
   energy-forecast-service:
     build: {context: ., dockerfile: infrastructure/Dockerfile.spring, args: {MODULE: energy-forecast-service}}
     environment:
@@ -35,7 +82,17 @@ services:
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       AI_BASE_URL: http://ai-inference:8000
-    depends_on: {postgres: {condition: service_healthy}, ai-inference: {condition: service_started}}
+      METER_URL: http://meter-service:8081
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}/realms/energytwin
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/token
+      KEYCLOAK_INTERNAL_CLIENT_ID: energytwin-internal-client
+      KEYCLOAK_INTERNAL_CLIENT_SECRET: ${KEYCLOAK_INTERNAL_CLIENT_SECRET:?Set KEYCLOAK_INTERNAL_CLIENT_SECRET in .env}
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      ai-inference: {condition: service_started}
+
   threshold-service:
     build: {context: ., dockerfile: infrastructure/Dockerfile.spring, args: {MODULE: threshold-service}}
     environment:
@@ -44,13 +101,36 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       METER_URL: http://meter-service:8081
       FORECAST_URL: http://energy-forecast-service:8082
-    depends_on: {postgres: {condition: service_healthy}}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}/realms/energytwin
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/energytwin/protocol/openid-connect/token
+      KEYCLOAK_INTERNAL_CLIENT_ID: energytwin-internal-client
+      KEYCLOAK_INTERNAL_CLIENT_SECRET: ${KEYCLOAK_INTERNAL_CLIENT_SECRET:?Set KEYCLOAK_INTERNAL_CLIENT_SECRET in .env}
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+
   ai-inference:
     build: {context: ., dockerfile: ai-inference/Dockerfile}
     expose: ["8000"]
+
   frontend:
     build: {context: ./frontend}
-    ports: ["127.0.0.1:${FRONTEND_PORT:-3000}:3000"]
-    depends_on: [api-gateway]
+    environment:
+      ENERGYTWIN_GATEWAY_URL: http://api-gateway:8080
+      METER_GATEWAY_URL: http://api-gateway:8080
+      ALERTS_GATEWAY_URL: http://api-gateway:8080
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8085}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: energytwin
+      KEYCLOAK_WEB_CLIENT_ID: energytwin-web
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?Set WEB_SESSION_SECRET in .env}
+    ports: ["${BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"]
+    depends_on:
+      keycloak: {condition: service_healthy}
+      api-gateway: {condition: service_started}
+
 volumes:
   pg_data:
+  keycloak_data:
