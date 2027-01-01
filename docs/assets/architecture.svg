@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1040" viewBox="0 0 1200 1040">
+  <defs>
+    <style>
+      .font { font-family: "Segoe UI", Inter, Arial, sans-serif; }
+      .title { font-size: 19px; font-weight: 700; fill: #1e293b; }
+      .sub { font-size: 13.5px; font-weight: 400; fill: #475569; }
+      .sub-sm { font-size: 12.2px; font-weight: 500; fill: #475569; }
+      .edge-label { font-size: 12.5px; font-weight: 600; fill: #334155; }
+      .edge-label-auth { font-size: 12px; font-weight: 600; fill: #92400e; }
+      .section-label { font-size: 14px; font-weight: 700; fill: #334155; }
+      .db-title { font-size: 16px; font-weight: 700; fill: #1e293b; }
+      .db-sub { font-size: 12.5px; fill: #64748b; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#476072"/>
+    </marker>
+    <marker id="arrow-auth" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#0f766e"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="1040" fill="#ffffff"/>
+
+  <!-- Top Clients Row -->
+  <!-- Next.js Web Client -->
+  <g filter="url(#shadow)">
+    <rect x="190" y="20" width="375" height="82" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.6"/>
+    <circle cx="235" cy="61" r="22" fill="#0f172a"/>
+    <text x="235" y="69" text-anchor="middle" class="font" font-size="24" font-weight="700" fill="#ffffff">N</text>
+    <text x="272" y="54" class="font title">Next.js web client</text>
+    <text x="272" y="76" class="font sub">Web dashboard · OIDC BFF + HttpOnly cookie</text>
+  </g>
+
+  <!-- Flutter Mobile Client -->
+  <g filter="url(#shadow)">
+    <rect x="635" y="20" width="375" height="82" rx="14" fill="#eaf3fb" stroke="#7fb0d8" stroke-width="1.6"/>
+    <g transform="translate(658, 39) scale(0.9)">
+      <polygon points="24,4 4,24 10,30 36,4" fill="#47c5fb"/>
+      <polygon points="24,22 14,32 24,42 36,42 26,32 36,22" fill="#02569b"/>
+    </g>
+    <text x="708" y="54" class="font title">Flutter mobile client</text>
+    <text x="708" y="76" class="font sub">Secure tokens · Per-user local journal</text>
+  </g>
+
+  <!-- Backend Dashed Container -->
+  <rect x="30" y="158" width="1140" height="798" rx="18" fill="#fbfdfe" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <text x="52" y="185" class="font section-label">Backend services and internal network</text>
+
+  <!-- Arrows from Clients to API Gateway (REST/JSON + Bearer JWT) -->
+  <path d="M 340 102 L 340 128 L 460 128 L 460 198" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 760 102 L 760 128 L 460 128" fill="none" stroke="#476072" stroke-width="2"/>
+  <rect x="362" y="114" width="196" height="22" rx="6" fill="#ffffff"/>
+  <text x="460" y="129" text-anchor="middle" class="font edge-label">REST / JSON + Bearer JWT</text>
+
+  <!-- Arrows from Clients to Keycloak (OIDC Auth Code + PKCE) -->
+  <path d="M 465 102 L 465 144 L 930 144 L 930 198" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow-auth)"/>
+  <path d="M 930 102 L 930 198" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow-auth)"/>
+  <rect x="692" y="132" width="222" height="22" rx="6" fill="#ffffff"/>
+  <text x="803" y="147" text-anchor="middle" class="font edge-label-auth">OIDC Auth Code + PKCE (login / logout)</text>
+
+  <!-- API Gateway Card -->
+  <g filter="url(#shadow)">
+    <rect x="275" y="200" width="370" height="86" rx="14" fill="#e9f6ec" stroke="#7cb486" stroke-width="1.8"/>
+    <circle cx="316" cy="243" r="21" fill="#6db33f"/>
+    <path d="M 307 248 C 309 235, 323 230, 327 238 C 329 245, 319 253, 309 251 Z" fill="#ffffff"/>
+    <text x="350" y="234" class="font title">API Gateway</text>
+    <text x="350" y="255" class="font sub">Spring Cloud Gateway :8080</text>
+    <text x="350" y="274" class="font sub-sm">JWT validation · RBAC (401 / 403)</text>
+  </g>
+
+  <!-- Keycloak Identity Provider Card -->
+  <g filter="url(#shadow)">
+    <rect x="755" y="200" width="365" height="86" rx="14" fill="#fef7e6" stroke="#d99b38" stroke-width="1.8"/>
+    <rect x="777" y="222" width="42" height="42" rx="10" fill="#d97706"/>
+    <path d="M 798 232 L 809 238 L 809 249 C 809 254, 804 257, 798 259 C 792 257, 787 254, 787 249 L 787 238 Z" fill="none" stroke="#ffffff" stroke-width="2.4"/>
+    <circle cx="798" cy="245" r="3" fill="#ffffff"/>
+    <text x="832" y="234" class="font title">Keycloak (IdP)</text>
+    <text x="832" y="255" class="font sub">OIDC / PKCE / JWKS :8085</text>
+    <text x="832" y="274" class="font sub-sm">Realm roles · M2M client_credentials</text>
+  </g>
+
+  <!-- Arrow API Gateway <-> Keycloak (JWKS / iss validation) -->
+  <line x1="645" y1="243" x2="752" y2="243" stroke="#b45309" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrow-auth)"/>
+  <text x="699" y="234" text-anchor="middle" class="font edge-label-auth">JWKS / iss</text>
+  <text x="699" y="260" text-anchor="middle" class="font edge-label-auth">validation</text>
+
+  <!-- Gateway to 3 Microservices Routing Arrows -->
+  <path d="M 460 286 L 460 322" fill="none" stroke="#476072" stroke-width="2"/>
+  <path d="M 205 322 L 990 322" fill="none" stroke="#476072" stroke-width="2"/>
+  <path d="M 205 322 L 205 352" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 600 322 L 600 352" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 990 322 L 990 352" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Keycloak JWKS & M2M bus to the 3 microservices -->
+  <path d="M 937 286 L 937 306 L 245 306 L 245 352" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-auth)"/>
+  <path d="M 640 306 L 640 352" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-auth)"/>
+  <path d="M 937 306 L 1030 306 L 1030 352" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-auth)"/>
+  <rect x="650" y="294" width="278" height="20" rx="5" fill="#fbfdfe"/>
+  <text x="789" y="308" text-anchor="middle" class="font edge-label-auth">JWKS validation &amp; OAuth2 M2M tokens</text>
+
+  <!-- 3 Business Microservices Row -->
+  <!-- meter-service -->
+  <g filter="url(#shadow)">
+    <rect x="55" y="355" width="305" height="96" rx="14" fill="#fdf4ea" stroke="#e0a96d" stroke-width="1.8"/>
+    <circle cx="95" cy="403" r="20" fill="#6db33f"/>
+    <path d="M 86 408 C 88 395, 102 390, 106 398 C 108 405, 98 413, 88 411 Z" fill="#ffffff"/>
+    <text x="128" y="391" class="font title">meter-service</text>
+    <text x="128" y="413" class="font sub">Meters, owner_subject, readings</text>
+    <text x="128" y="434" class="font sub-sm">JWT + RBAC · User isolation</text>
+  </g>
+
+  <!-- forecast-service -->
+  <g filter="url(#shadow)">
+    <rect x="445" y="355" width="310" height="96" rx="14" fill="#e8f3fb" stroke="#7eb4dc" stroke-width="1.8"/>
+    <circle cx="485" cy="403" r="20" fill="#6db33f"/>
+    <path d="M 476 408 C 478 395, 492 390, 496 398 C 498 405, 488 413, 478 411 Z" fill="#ffffff"/>
+    <text x="518" y="391" class="font title">forecast-service</text>
+    <text x="518" y="413" class="font sub">API + Outbox producer / Worker</text>
+    <text x="518" y="434" class="font sub-sm">JWT + RBAC · Idempotency-Key</text>
+  </g>
+
+  <!-- threshold-service -->
+  <g filter="url(#shadow)">
+    <rect x="840" y="355" width="305" height="96" rx="14" fill="#f3ecfa" stroke="#b89bd6" stroke-width="1.8"/>
+    <circle cx="880" cy="403" r="20" fill="#6db33f"/>
+    <path d="M 871 408 C 873 395, 887 390, 891 398 C 893 405, 883 413, 873 411 Z" fill="#ffffff"/>
+    <text x="913" y="391" class="font title">threshold-service</text>
+    <text x="913" y="413" class="font sub">Rules &amp; alerts lifecycle</text>
+    <text x="913" y="434" class="font sub-sm">JWT + RBAC · Meter scoping</text>
+  </g>
+
+  <!-- Horizontal Inter-service Arrows -->
+  <!-- forecast-service -> meter-service -->
+  <line x1="445" y1="403" x2="363" y2="403" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="403" y="392" text-anchor="middle" class="font edge-label">History</text>
+  <text x="403" y="421" text-anchor="middle" class="font edge-label-auth">M2M / JWT</text>
+
+  <!-- threshold-service -> forecast-service -->
+  <line x1="840" y1="403" x2="758" y2="403" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="798" y="392" text-anchor="middle" class="font edge-label">Stored run</text>
+  <text x="798" y="421" text-anchor="middle" class="font edge-label-auth">OAuth2 M2M</text>
+
+  <!-- RabbitMQ Card (Left-Center) -->
+  <g filter="url(#shadow)">
+    <rect x="280" y="555" width="285" height="90" rx="14" fill="#fdf4ea" stroke="#e0a96d" stroke-width="1.8"/>
+    <g transform="translate(302, 577)">
+      <rect x="0" y="0" width="44" height="44" rx="10" fill="#ffedd5"/>
+      <rect x="10" y="10" width="6" height="24" rx="2" fill="#ea580c"/>
+      <rect x="19" y="18" width="15" height="16" rx="3" fill="#ea580c"/>
+      <circle cx="29" cy="24" r="2.2" fill="#ffffff"/>
+    </g>
+    <text x="360" y="592" class="font title">RabbitMQ</text>
+    <text x="360" y="614" class="font sub">Durable queue · retries</text>
+    <text x="360" y="633" class="font sub-sm">forecast.requested.v1</text>
+  </g>
+
+  <!-- Explicit Producer (Outbox -> RabbitMQ) and Consumer (RabbitMQ -> ForecastAsyncWorker) arrows -->
+  <path d="M 510 451 L 510 495 L 385 495 L 385 552" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="374" y="489" text-anchor="end" class="font edge-label">Outbox producer</text>
+  <text x="374" y="506" text-anchor="end" class="font sub-sm">publishes event</text>
+
+  <path d="M 460 555 L 460 522 L 548 522 L 548 454" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <text x="468" y="538" text-anchor="start" class="font edge-label" fill="#0f766e">ForecastAsyncWorker</text>
+  <text x="468" y="553" text-anchor="start" class="font sub-sm" fill="#0f766e">consumes queue</text>
+
+  <!-- FastAPI Card (Right-Center) -->
+  <g filter="url(#shadow)">
+    <rect x="645" y="555" width="305" height="90" rx="14" fill="#e9f6ec" stroke="#7cb486" stroke-width="1.8"/>
+    <circle cx="685" cy="600" r="20" fill="#009688"/>
+    <polygon points="687,587 676,602 684,602 682,613 694,598 686,598" fill="#ffffff"/>
+    <text x="718" y="592" class="font title">FastAPI</text>
+    <text x="718" y="614" class="font sub">ML inference (internal HTTP)</text>
+    <text x="718" y="633" class="font sub-sm">LSTM · Attention LSTM · LightGBM</text>
+  </g>
+
+  <!-- ForecastAsyncWorker -> FastAPI HTTP Inference Arrow -->
+  <path d="M 670 451 L 670 502 L 795 502 L 795 552" fill="none" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="802" y="494" class="font edge-label">HTTP inference</text>
+  <text x="802" y="511" class="font sub-sm">invoked by ForecastAsyncWorker</text>
+
+  <!-- Model Artifacts Card -->
+  <g filter="url(#shadow)">
+    <rect x="645" y="685" width="305" height="72" rx="14" fill="#f4f6f8" stroke="#b5c2cc" stroke-width="1.6"/>
+    <rect x="668" y="704" width="34" height="34" rx="8" fill="#e2e8f0"/>
+    <line x1="676" y1="715" x2="694" y2="715" stroke="#475569" stroke-width="2.2"/>
+    <line x1="676" y1="722" x2="694" y2="722" stroke="#475569" stroke-width="2.2"/>
+    <line x1="676" y1="729" x2="688" y2="729" stroke="#475569" stroke-width="2.2"/>
+    <text x="718" y="717" class="font title">Model artifacts</text>
+    <text x="718" y="738" class="font sub">Read-only volume mount</text>
+  </g>
+  <line x1="797" y1="685" x2="797" y2="648" stroke="#476072" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+
+  <!-- PostgreSQL 17 Section -->
+  <text x="275" y="776" class="font title">PostgreSQL 17</text>
+  <text x="275" y="796" class="font sub">One server / three logical databases</text>
+
+  <rect x="52" y="808" width="1096" height="126" rx="16" fill="#f3f6f9" stroke="#9fb3c4" stroke-width="1.5"/>
+
+  <!-- meter_db cylinder -->
+  <g transform="translate(95, 825)">
+    <path d="M 0 14 L 0 74 C 0 85, 224 85, 224 74 L 224 14 Z" fill="#ffffff" stroke="#648196" stroke-width="1.6"/>
+    <ellipse cx="112" cy="14" rx="112" ry="12" fill="#f8fbfd" stroke="#648196" stroke-width="1.6"/>
+    <text x="112" y="48" text-anchor="middle" class="font db-title">meter_db</text>
+    <text x="112" y="68" text-anchor="middle" class="font db-sub">Meters, owners, observations</text>
+  </g>
+
+  <!-- forecast_db cylinder -->
+  <g transform="translate(488, 825)">
+    <path d="M 0 14 L 0 74 C 0 85, 224 85, 224 74 L 224 14 Z" fill="#ffffff" stroke="#648196" stroke-width="1.6"/>
+    <ellipse cx="112" cy="14" rx="112" ry="12" fill="#f8fbfd" stroke="#648196" stroke-width="1.6"/>
+    <text x="112" y="48" text-anchor="middle" class="font db-title">forecast_db</text>
+    <text x="112" y="68" text-anchor="middle" class="font db-sub">Requests, outbox, runs</text>
+  </g>
+
+  <!-- threshold_db cylinder -->
+  <g transform="translate(880, 825)">
+    <path d="M 0 14 L 0 74 C 0 85, 224 85, 224 74 L 224 14 Z" fill="#ffffff" stroke="#648196" stroke-width="1.6"/>
+    <ellipse cx="112" cy="14" rx="112" ry="12" fill="#f8fbfd" stroke="#648196" stroke-width="1.6"/>
+    <text x="112" y="48" text-anchor="middle" class="font db-title">threshold_db</text>
+    <text x="112" y="68" text-anchor="middle" class="font db-sub">Rules, alerts, events</text>
+  </g>
+
+  <!-- Vertical Arrows from Services to Databases -->
+  <line x1="207" y1="451" x2="207" y2="822" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="600" y1="451" x2="600" y2="822" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="992" y1="451" x2="992" y2="822" stroke="#476072" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Bottom Docker Compose Strip -->
+  <rect x="30" y="974" width="1140" height="46" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="58" y="1003" class="font" font-size="16" font-weight="700" fill="#1e293b">Docker Compose</text>
+  <text x="215" y="1003" class="font sub">9 containers including Keycloak &amp; Next.js · private internal network · persistent volumes (pg_data, keycloak_data, rabbitmq_data)</text>
+</svg>

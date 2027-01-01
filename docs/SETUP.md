@@ -1,15 +1,12 @@
 # Local setup — EnergyTwin Smart
 
-## Scope
-
-The Sprint 0 technical foundation was **validated locally on December 20, 2026**, on Windows 11. This validation covers the build, existing foundation tests, Docker Compose startup, Gateway health, placeholder REST endpoints, and the Next.js starter page. It does **not** mean the business functionality or advanced AI inference is implemented or production-ready.
-
 ## Prerequisites
 
 - Git and Windows PowerShell.
 - JDK 21 and Maven 3.9+ for local Java builds.
-- Python 3.11 for the FastAPI tests.
-- Node.js and npm for the Next.js build (the validated Jenkins host used Node.js 24; the frontend Docker image uses Node.js 22).
+- Python 3.11 for FastAPI tests.
+- Node.js 22+ and npm for the Next.js build.
+- Flutter 3.x for Windows / Android mobile builds.
 - Docker Desktop with Docker Compose.
 
 ## 1. Configure the local environment
@@ -17,98 +14,95 @@ The Sprint 0 technical foundation was **validated locally on December 20, 2026**
 From the repository root in PowerShell:
 
 ```powershell
-cd C:\EnergyTwinMicro\EnergyTwin-Smart
 Copy-Item .env.example .env  # Only if .env does not already exist
 ```
 
-Set a strong local `POSTGRES_PASSWORD` in `.env`. Keep the existing `.env` if the stack has already been initialized: changing the password alone does not reset the password stored in an existing PostgreSQL volume. Never commit `.env`, `.env.sonar`, credentials, real meter data, or private model artifacts.
+Configure strong local values in `.env` (never commit `.env` or real secrets):
 
-The validated local port configuration is:
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`
+- `GATEWAY_PORT` (default `8090`; use `8091` if `8090` is busy)
+- `FRONTEND_PORT` (default `3000`)
+- `KEYCLOAK_PORT` (default `8085`), `KEYCLOAK_PUBLIC_URL` (`http://localhost:8085`), `WEB_PUBLIC_URL` (`http://localhost:3000`)
+- `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`
+- `KEYCLOAK_INTERNAL_CLIENT_SECRET` (secret for `energytwin-internal-client` M2M calls)
+- `KEYCLOAK_DEMO_ADMIN_PASSWORD`, `KEYCLOAK_DEMO_OPERATOR_PASSWORD`, `KEYCLOAK_DEMO_USER1_PASSWORD`, `KEYCLOAK_DEMO_USER2_PASSWORD`
+- `WEB_SESSION_SECRET` (32+ random characters for Next.js HttpOnly session signing & PKCE cookie encryption)
+- Optional overlays: `RABBITMQ_PASSWORD` (`infrastructure/messaging/compose.rabbitmq.yml`), `ENERGYTWIN_MODELS_HOST_DIR` (`infrastructure/models/compose.models.yml`)
+
+The local port configuration is:
 
 | Component | Local address |
 | --- | --- |
-| API Gateway | `http://localhost:8090` |
-| Frontend | `http://localhost:3000` |
-| Jenkins (separate Windows service) | `http://localhost:8181` |
-| SonarQube (separate Compose project) | `http://localhost:9999` |
+| Frontend (Next.js) | `http://localhost:3000` |
+| API Gateway | `http://localhost:8090` (or `8091`) |
+| Keycloak (OIDC / PKCE) | `http://localhost:8085` (realm `energytwin`) |
+| RabbitMQ management (optional overlay) | `http://localhost:15672` |
 
-## 2. Build and test the foundation
+## 2. Architecture
 
-Java multi-module build:
+![EnergyTwin Smart microservices architecture](assets/architecture.png)
+
+Keycloak provides OpenID Connect (Authorization Code + PKCE `S256`) for Next.js (`energytwin-web`) and Flutter (`energytwin-mobile`), plus OAuth2 `client_credentials` (`energytwin-internal-client`) for internal service-to-service calls.
+
+### Roles and authorization
+
+| Role | Demo account | Scope and permissions |
+| --- | --- | --- |
+| `ADMIN` | `admin` | Full access: create meters, assign `owner_subject` (`PATCH /api/v1/meters/{id}/owner`), manage observations, CSV import, forecasts, rules, alerts. |
+| `OPERATOR` | `operator` | Read all meters; add observations & CSV import; run forecasts (`POST /api/v1/forecasts` and `/requests`); manage threshold rules, evaluate, acknowledge and resolve alerts. Cannot create meters or reassign owners (`403`). |
+| `USER` | `resident1`, `resident2` | Strictly scoped to meters where `meters.owner_subject = jwt.sub` (Flyway `V3__meter_owner.sql`). Read own meters/observations, launch & poll async forecasts (`POST /api/v1/forecasts/requests`) for own meters, read own alerts/rules. Forbidden (`403`) on other users' meters, meter creation, observation ingestion, direct technical runs, rule writes, and alert transitions. |
+| `INTERNAL_SERVICE` | `energytwin-internal-client` | Read-only service account (`GET /api/v1/meters/**`, `GET /api/v1/forecasts/**`, `GET /api/v1/alerts/**`) used by `ForecastAsyncWorker`, `ForecastEvaluationService`, `MeterClient`, and `ForecastClient`. |
+
+## 3. Build and test
 
 ```powershell
+# Java multi-module build & tests (requires Docker running for Testcontainers)
 mvn -B -ntp clean verify
-```
 
-FastAPI tests:
-
-```powershell
-Push-Location ai-inference
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
-Pop-Location
-```
-
-Next.js build:
-
-```powershell
+# Next.js build & audit
 Push-Location frontend
 npm ci --no-audit --no-fund
 npm run build
 npm audit --audit-level=high
 Pop-Location
+
+# Flutter analyze & tests
+Push-Location mobile
+flutter pub get
+flutter analyze
+flutter test
+Pop-Location
 ```
 
-These checks passed on December 20, 2026: four Java foundation tests, two FastAPI tests, Next.js production build, and npm audit with zero reported vulnerabilities at the configured threshold. The FastAPI test run emitted one dependency deprecation warning, not a test failure.
-
-## 3. Start the application with Docker Compose
+## 4. Start the stack with Docker Compose
 
 ```powershell
-docker compose --env-file .env up -d --build
+docker compose --env-file .env -f compose.yml -f infrastructure/messaging/compose.rabbitmq.yml up -d --build
+# Add -f infrastructure/models/compose.models.yml if local ML artifacts are mounted
 docker compose --env-file .env ps
 ```
 
-The application stack contains seven containers: `postgres`, `meter-service`, `energy-forecast-service`, `threshold-service`, `api-gateway`, `ai-inference`, and `frontend`.
-
-The December 20 validation confirmed all seven containers started and PostgreSQL was healthy. If a service is still initializing, check its logs rather than deleting its data:
-
-```powershell
-docker compose --env-file .env logs --tail=80 api-gateway
-```
-
-## 4. Verify the runtime contracts
-
-```powershell
-Invoke-RestMethod http://localhost:8090/actuator/health
-Invoke-RestMethod http://localhost:8090/api/v1/meters
-Invoke-RestMethod http://localhost:8090/api/v1/forecasts
-Invoke-RestMethod http://localhost:8090/api/v1/alerts
-(Invoke-WebRequest -UseBasicParsing http://localhost:3000).StatusCode
-```
-
-Expected Sprint 0 results:
-
-- Gateway health: `UP`.
-- Meter, forecast and alert lists: `FOUNDATION_ONLY` with empty results, by design.
-- Frontend response: HTTP `200`.
-- Advanced model inference requests must not silently return fabricated predictions. The FastAPI Persistence baseline is the only currently integrated baseline; the advanced model checkpoints and their causal preprocessing require later validation.
-
-The REST contracts are documented in [`API_CONTRACTS.md`](API_CONTRACTS.md).
-
-## 5. Stop without losing database data
+Stop without losing PostgreSQL, Keycloak, or RabbitMQ volumes:
 
 ```powershell
 docker compose --env-file .env stop
 ```
 
-Restart later with `docker compose --env-file .env up -d`. **Never use `docker compose down -v`**: the `-v` option would remove named volumes, including persisted PostgreSQL data.
+**Never run `docker compose down -v`.**
 
-## CI/CD status and limitations
+## 5. Run Flutter on Windows and Galaxy A53
 
-On December 20, 2026, the Jenkins `energytwin-ci` build **#8** was automatically triggered by a GitHub push of commit `0059b1d` to `feature/sprint0-foundation`. It passed the Java tests, FastAPI tests, Next.js build, npm audit, SonarQube analysis and Quality Gate. Automatic deployment remained disabled (`ENABLE_DEPLOY=false`).
-
-The current Jenkins job runs on a local Windows host and uses a local ngrok/HMAC gateway for inbound GitHub webhooks; it is **not always-on CI**. Review [`JENKINS_SETUP.md`](JENKINS_SETUP.md) for the actual setup and prerequisites.
-
-SonarQube currently analyzes primarily Java/XML Maven sources. No JaCoCo XML coverage report was imported by the validated build; add coverage reports and more substantial business tests in later sprints.
-
-Authorization, full business CRUD, model integration, real prediction persistence, and alert processing are **not implemented in Sprint 0**. Do not expose the business APIs publicly until their security requirements have been implemented.
+- **Windows Desktop**:
+  ```powershell
+  Push-Location mobile
+  flutter run -d windows --dart-define=GATEWAY_URL=http://localhost:8091 --dart-define=KEYCLOAK_URL=http://localhost:8085
+  Pop-Location
+  ```
+- **Galaxy A53 over USB (ADB reverse)**:
+  ```powershell
+  adb reverse tcp:8091 tcp:8091
+  adb reverse tcp:8085 tcp:8085
+  Push-Location mobile
+  flutter run -d <device-serial> --dart-define=GATEWAY_URL=http://localhost:8091 --dart-define=KEYCLOAK_URL=http://localhost:8085
+  Pop-Location
+  ```
