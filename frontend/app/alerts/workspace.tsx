@@ -24,8 +24,12 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   let value: unknown;
   try { value = raw ? JSON.parse(raw) : {}; } catch { value = {}; }
   const object = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    throw new ApiError("Session expirée. Redirection vers la connexion...", 401);
+  }
   if (!response.ok) throw new ApiError(
-    typeof (object.detail || object.error || object.title) === "string" ? String(object.detail || object.error || object.title) : `Erreur HTTP ${response.status}`, response.status);
+    typeof (object.detail || object.message || object.error || object.title) === "string" ? String(object.detail || object.message || object.error || object.title) : `Erreur HTTP ${response.status}`, response.status);
   return value as T;
 }
 function time(value: string) {

@@ -6,6 +6,8 @@ import { GatewayError, gatewayRequest, type Forecast, type ForecastSubmission } 
 
 const errors: Partial<Record<number, string>> = {
   400: "Vérifie les champs et sélectionne une heure UTC déjà commencée.",
+  401: "Ta session a expiré. Reconnecte-toi pour lancer une prévision.",
+  403: "Tes droits ne permettent pas de lancer une exécution technique directe.",
   404: "Le compteur est introuvable.",
   409: "Cette clé de prévision correspond à une autre demande.",
   422: "Il manque des mesures horaires dans la fenêtre du modèle.",

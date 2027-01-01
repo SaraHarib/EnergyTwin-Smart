@@ -20,9 +20,13 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const raw = await response.text();
   let data: unknown;
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    throw new Error("Session expirée. Redirection vers la connexion...");
+  }
   if (!response.ok) {
     const object = data !== null && typeof data === "object" ? data as Record<string, unknown> : {};
-    const detail = object.detail || object.error || object.title;
+    const detail = object.detail || object.message || object.error || object.title;
     throw new Error(typeof detail === "string" ? detail : `Erreur HTTP ${response.status}`);
   }
   return data as T;

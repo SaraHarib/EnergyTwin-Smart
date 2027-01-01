@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getValidSession } from "../../lib/auth";
 import ForecastComparison from "../../components/forecasts/ForecastComparison";
 import ForecastForm from "../../components/forecasts/ForecastForm";
 import ForecastHistory from "../../components/forecasts/ForecastHistory";
@@ -7,9 +9,12 @@ import { modelName } from "../../components/forecasts/presentation";
 import { gatewayRequest, utcDateStart, type ForecastComparisonResult, type ForecastList, type ForecastModel, type ForecastPageQuery, type MeterPage } from "./gateway";
 import styles from "./forecasts.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Prévisions énergétiques | EnergyTwin Smart" };
 
 export default async function ForecastPage({ searchParams }: { searchParams: Promise<ForecastPageQuery> }) {
+  const session = await getValidSession();
+  if (!session) redirect("/login?next=/forecasts");
   const filters = await searchParams;
   const requestedPage = Number(filters.page ?? "1");
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;

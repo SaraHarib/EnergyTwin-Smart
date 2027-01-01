@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getValidSession } from "../lib/auth";
 import { gatewayRequest, type ForecastComparisonResult } from "./forecasts/gateway";
 import styles from "./dashboard.module.css";
 import { modelName } from "../components/forecasts/presentation";
@@ -74,6 +76,8 @@ function Metric({ label, value, hint, tone, mark }: {label:string;value:string;h
 }
 
 export default async function Home() {
+  const session = await getValidSession();
+  if (!session) redirect("/login?next=/");
   const [meters, runs, alerts, comparisons] = await Promise.all([
     load<MeterPage>("/api/v1/meters?page=0&size=20"),
     load<RunPage>("/api/v1/forecasts?page=0&size=12"),

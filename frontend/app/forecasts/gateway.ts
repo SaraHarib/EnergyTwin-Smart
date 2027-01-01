@@ -1,3 +1,5 @@
+import { getValidAccessToken } from "../../lib/auth";
+
 export type ForecastModel = { id: string; available: boolean; version?: string; lookback?: number; submission_enabled?: boolean };
 export type Meter = { id: string; displayName: string };
 export type Observation = { id: string; intervalStartUtc: string; consumptionKwh: number | string };
@@ -58,9 +60,17 @@ export function utcDateStart(value?: string): string | undefined {
 }
 
 export async function gatewayRequest<T>(path: string, options?: RequestInit): Promise<T> {
-  const baseUrl = process.env.ENERGYTWIN_GATEWAY_URL ?? "http://api-gateway:8080";
+  const accessToken = await getValidAccessToken();
+  if (!accessToken) {
+    throw new GatewayError(401);
+  }
+  const baseUrl = (process.env.ENERGYTWIN_GATEWAY_URL
+    ?? (process.env.NODE_ENV === "production" ? "http://api-gateway:8080" : "http://127.0.0.1:8090")).replace(/\/$/, "");
+  const headers = new Headers(options?.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
+    headers,
     cache: "no-store",
     signal: AbortSignal.timeout(8_000),
   });

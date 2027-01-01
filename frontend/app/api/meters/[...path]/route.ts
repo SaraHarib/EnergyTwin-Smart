@@ -14,3 +14,7 @@ export async function POST(request: NextRequest, context: Context) {
   const { path } = await context.params;
   return forwardMeterRequest(request, path);
 }
+export async function PATCH(request: NextRequest, context: Context) {
+  const { path } = await context.params;
+  return forwardMeterRequest(request, path);
+}
