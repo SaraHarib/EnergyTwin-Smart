@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -19,8 +21,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 class MeterObservationsClient {
     private final RestClient client;
+    private final InternalTokenProvider tokens;
 
-    MeterObservationsClient(@Value("${METER_URL:http://meter-service:8081}") String baseUrl) {
+    MeterObservationsClient(String baseUrl) {
+        this(baseUrl, InternalTokenProvider.noop());
+    }
+
+    @Autowired
+    MeterObservationsClient(@Value("${METER_URL:http://meter-service:8081}") String baseUrl,
+                            InternalTokenProvider tokens) {
+        this.tokens = tokens;
         var requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(2_000);
         requestFactory.setReadTimeout(8_000);
@@ -37,10 +47,11 @@ class MeterObservationsClient {
         Instant from = forecastFor.minus(lookback, ChronoUnit.HOURS);
         ObservationPage page;
         try {
-            page = client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
+            var request = client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
                     .queryParam("from", from.toString()).queryParam("to", forecastFor.toString())
-                    .queryParam("page", 0).queryParam("size", lookback + 1).build(meterId))
-                    .retrieve().body(ObservationPage.class);
+                    .queryParam("page", 0).queryParam("size", lookback + 1).build(meterId));
+            tokens.bearerToken().ifPresent(token -> request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+            page = request.retrieve().body(ObservationPage.class);
         } catch (ResourceAccessException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Meter is unreachable", error);
         } catch (RestClientException error) {
@@ -114,10 +125,11 @@ class MeterObservationsClient {
 
     private ObservationPage globalPage(UUID meterId, Instant target, int page, int size) {
         try {
-            return client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
+            var request = client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
                     .queryParam("to", target.toString()).queryParam("page", page)
-                    .queryParam("size", size).build(meterId))
-                    .retrieve().body(ObservationPage.class);
+                    .queryParam("size", size).build(meterId));
+            tokens.bearerToken().ifPresent(token -> request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+            return request.retrieve().body(ObservationPage.class);
         } catch (ResourceAccessException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Compteurs indisponibles", error);
         } catch (RestClientException error) {

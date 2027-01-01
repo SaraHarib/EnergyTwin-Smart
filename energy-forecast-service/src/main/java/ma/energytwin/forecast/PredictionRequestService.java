@@ -162,9 +162,13 @@ class PredictionRequestService {
     }
 
     public PredictionRequestApi.Prediction get(UUID id) {
+        return getWithMeter(id).prediction();
+    }
+
+    public RequestWithMeter getWithMeter(UUID id) {
 
         return jdbc.sql("""
-            SELECT id, status, forecast_for, historical,
+            SELECT id, meter_id, status, forecast_for, historical,
                    predicted_kwh, error_code
             FROM prediction_requests
             WHERE id = :id
@@ -174,7 +178,7 @@ class PredictionRequestService {
 
                 var value = rs.getBigDecimal("predicted_kwh");
 
-                return new PredictionRequestApi.Prediction(
+                var prediction = new PredictionRequestApi.Prediction(
                     rs.getObject("id", UUID.class),
                     rs.getString("status"),
                     rs.getObject("forecast_for",
@@ -184,6 +188,7 @@ class PredictionRequestService {
                         new PredictionRequestApi.Result(value, "kWh"),
                     rs.getString("error_code")
                 );
+                return new RequestWithMeter(rs.getObject("meter_id", UUID.class), prediction);
             })
             .optional()
             .orElseThrow(() -> new ResponseStatusException(
@@ -191,6 +196,8 @@ class PredictionRequestService {
                 "Prediction request not found"
             ));
     }
+
+    record RequestWithMeter(UUID meterId, PredictionRequestApi.Prediction prediction) {}
 
     private record Existing(
         UUID id,

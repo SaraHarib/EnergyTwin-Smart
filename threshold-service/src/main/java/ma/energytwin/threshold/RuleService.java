@@ -1,8 +1,10 @@
 package ma.energytwin.threshold;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -38,6 +40,16 @@ public class RuleService {
         PageRequest pagination = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return (meterId == null ? rules.findAll(pagination) : rules.findByMeterId(meterId, pagination))
             .map(RuleDto.View::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<RuleDto.View> listForMeters(List<UUID> meterIds, int page, int size) {
+        if (page < 0 || size < 1 || size > 200) bad("page >= 0 and 1 <= size <= 200 required");
+        PageRequest pagination = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        if (meterIds == null || meterIds.isEmpty()) {
+            return new PageImpl<>(List.of(), pagination, 0);
+        }
+        return rules.findByMeterIdIn(meterIds, pagination).map(RuleDto.View::from);
     }
 
     @Transactional

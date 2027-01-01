@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
@@ -15,13 +16,21 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class ForecastClient {
     private final RestClient client;
+    private final InternalTokenProvider tokens;
 
     @Autowired
-    ForecastClient(@Value("${forecast.url}") String url) {
-        this(ServiceHttp.client(url));
+    ForecastClient(@Value("${forecast.url}") String url, InternalTokenProvider tokens) {
+        this(ServiceHttp.client(url), tokens);
     }
 
-    ForecastClient(RestClient client) { this.client = client; }
+    ForecastClient(RestClient client) {
+        this(client, InternalTokenProvider.noop());
+    }
+
+    ForecastClient(RestClient client, InternalTokenProvider tokens) {
+        this.client = client;
+        this.tokens = tokens;
+    }
 
     record Forecast(UUID id, @JsonProperty("meter_id") UUID meterId, String status,
                     @JsonProperty("issued_at") Instant issuedAt, @JsonProperty("forecast_for") Instant forecastFor,
@@ -31,7 +40,9 @@ public class ForecastClient {
     Forecast fetch(UUID id) {
         Forecast f;
         try {
-            f = client.get().uri("/api/v1/forecasts/{id}", id).retrieve().body(Forecast.class);
+            var request = client.get().uri("/api/v1/forecasts/{id}", id);
+            tokens.bearerToken().ifPresent(token -> request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+            f = request.retrieve().body(Forecast.class);
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Forecast not found");

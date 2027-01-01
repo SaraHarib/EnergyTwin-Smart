@@ -25,23 +25,47 @@ public class MeterService {
 
     @Transactional
     public Meter createMeter(String externalId, String displayName) {
+        return createMeter(externalId, displayName, null);
+    }
+
+    @Transactional
+    public Meter createMeter(String externalId, String displayName, String ownerSubject) {
         String external = checkedText(externalId, 120, "externalId");
         String name = checkedText(displayName, 200, "displayName");
+        String owner = normalizedOwner(ownerSubject);
         if (meters.findByExternalId(external).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Meter externalId already exists");
         }
-        return meters.saveAndFlush(new Meter(external, name));
+        return meters.saveAndFlush(new Meter(external, name, owner));
+    }
+
+    @Transactional
+    public Meter assignOwner(UUID id, String ownerSubject) {
+        Meter meter = meters.findById(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Meter not found"));
+        meter.assignOwner(normalizedOwner(ownerSubject));
+        return meters.saveAndFlush(meter);
     }
 
     @Transactional(readOnly = true)
     public Page<Meter> listMeters(int page, int size) {
-        return meters.findAll(pageRequest(page, size, "createdAt"));
+        PageRequest pagination = pageRequest(page, size, "createdAt");
+        var restrictedOwner = MeterSecurityConfig.restrictedUserSubject();
+        if (restrictedOwner.isPresent()) {
+            return meters.findByOwnerSubject(restrictedOwner.get(), pagination);
+        }
+        return meters.findAll(pagination);
     }
 
     @Transactional(readOnly = true)
     public Meter getMeter(UUID id) {
-        return meters.findById(id).orElseThrow(() ->
+        Meter meter = meters.findById(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Meter not found"));
+        var restrictedOwner = MeterSecurityConfig.restrictedUserSubject();
+        if (restrictedOwner.isPresent() && !restrictedOwner.get().equals(meter.getOwnerSubject())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Meter does not belong to the authenticated user");
+        }
+        return meter;
     }
 
     @Transactional
@@ -68,7 +92,7 @@ public class MeterService {
 
     @Transactional(readOnly = true)
     public Page<Observation> listObservations(UUID meterId, Instant from, Instant to, int page, int size) {
-        getMeter(meterId); // Preserve 404 for unknown meters even if result would be empty.
+        getMeter(meterId); // Preserve 404 for unknown meters and 403 for unowned meters even if empty.
         if (from != null && to != null && !from.isBefore(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must precede to");
         }
@@ -83,6 +107,18 @@ public class MeterService {
             return predicate;
         };
         return observations.findAll(condition, pageRequest(page, size, "intervalStartUtc"));
+    }
+
+    static String normalizedOwner(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > 128) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "ownerSubject must have at most 128 characters");
+        }
+        return trimmed;
     }
 
     static void checkedObservation(Instant start, BigDecimal kwh) {

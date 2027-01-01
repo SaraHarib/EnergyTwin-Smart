@@ -58,10 +58,19 @@ class ForecastHistory {
                AND (CAST(:from AS timestamptz) IS NULL OR r.forecast_for >= CAST(:from AS timestamptz))
                AND (CAST(:to AS timestamptz) IS NULL OR r.forecast_for < CAST(:to AS timestamptz))
             """;
+    private static final String FILTER_METERS_SQL = """
+             WHERE r.meter_id IN (:meterIds)
+               AND (CAST(:from AS timestamptz) IS NULL OR r.forecast_for >= CAST(:from AS timestamptz))
+               AND (CAST(:to AS timestamptz) IS NULL OR r.forecast_for < CAST(:to AS timestamptz))
+            """;
     private static final String COUNT_RUNS = "SELECT count(*) FROM forecast_runs r\n" + FILTER_SQL;
+    private static final String COUNT_RUNS_FOR_METERS = "SELECT count(*) FROM forecast_runs r\n" + FILTER_METERS_SQL;
     private static final String LIST_RUNS = SELECT_RUNS + FILTER_SQL
             + " ORDER BY r.forecast_for DESC, r.issued_at DESC, r.id DESC LIMIT :size OFFSET :offset";
+    private static final String LIST_RUNS_FOR_METERS = SELECT_RUNS + FILTER_METERS_SQL
+            + " ORDER BY r.forecast_for DESC, r.issued_at DESC, r.id DESC LIMIT :size OFFSET :offset";
     private static final String COMPARE_RUNS = SCORED_RUNS + FILTER_SQL + COMPARE_MODELS;
+    private static final String COMPARE_RUNS_FOR_METERS = SCORED_RUNS + FILTER_METERS_SQL + COMPARE_MODELS;
 
     private final JdbcClient jdbc;
 
@@ -80,6 +89,23 @@ class ForecastHistory {
         return new Page(runs, page, size, count, Math.ceilDiv(count, size));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page listForMeters(List<UUID> meterIds, Instant from, Instant to, int page, int size) {
+        if (meterIds == null || meterIds.isEmpty()) {
+            return new Page(List.of(), page, size, 0, 0);
+        }
+        var parameters = new LinkedHashMap<String, Object>();
+        parameters.put("meterIds", meterIds);
+        parameters.put("from", from == null ? null : from.atOffset(ZoneOffset.UTC));
+        parameters.put("to", to == null ? null : to.atOffset(ZoneOffset.UTC));
+        long count = jdbc.sql(COUNT_RUNS_FOR_METERS)
+                .params(parameters).query(Long.class).single();
+        var runs = jdbc.sql(LIST_RUNS_FOR_METERS)
+                .params(parameters).param("size", size).param("offset", (long) page * size)
+                .query(ForecastHistory::mapRun).list();
+        return new Page(runs, page, size, count, Math.ceilDiv(count, size));
+    }
+
     public Optional<Run> find(UUID id) {
         return jdbc.sql(SELECT_RUNS + " WHERE r.id = :id").param("id", id)
                 .query(ForecastHistory::mapRun).optional();
@@ -93,6 +119,19 @@ class ForecastHistory {
     public List<Comparison> compare(UUID meterId, Instant from, Instant to) {
         var parameters = filterParameters(meterId, from, to);
         return jdbc.sql(COMPARE_RUNS)
+                .params(parameters).query((rs, rowNumber) -> new Comparison(rs.getLong("samples"),
+                        metrics(rs, "lstm-v4", "lstm"), metrics(rs, "attention-lstm-v4", "attention"))).list();
+    }
+
+    public List<Comparison> compareForMeters(List<UUID> meterIds, Instant from, Instant to) {
+        if (meterIds == null || meterIds.isEmpty()) {
+            return List.of();
+        }
+        var parameters = new LinkedHashMap<String, Object>();
+        parameters.put("meterIds", meterIds);
+        parameters.put("from", from == null ? null : from.atOffset(ZoneOffset.UTC));
+        parameters.put("to", to == null ? null : to.atOffset(ZoneOffset.UTC));
+        return jdbc.sql(COMPARE_RUNS_FOR_METERS)
                 .params(parameters).query((rs, rowNumber) -> new Comparison(rs.getLong("samples"),
                         metrics(rs, "lstm-v4", "lstm"), metrics(rs, "attention-lstm-v4", "attention"))).list();
     }

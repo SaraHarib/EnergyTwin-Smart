@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,11 +22,17 @@ public class MeterApi {
 
     public MeterApi(MeterService service) { this.service = service; }
 
-    public record MeterRequest(String externalId, String displayName) {}
+    public record MeterRequest(String externalId, String displayName, String ownerSubject) {
+        public MeterRequest(String externalId, String displayName) {
+            this(externalId, displayName, null);
+        }
+    }
+    public record OwnerRequest(String ownerSubject) {}
     public record ObservationRequest(Instant intervalStartUtc, BigDecimal consumptionKwh, String sourceName) {}
-    public record MeterView(UUID id, String externalId, String displayName, Instant createdAt) {
+    public record MeterView(UUID id, String externalId, String displayName, String ownerSubject, Instant createdAt) {
         static MeterView from(Meter meter) {
-            return new MeterView(meter.getId(), meter.getExternalId(), meter.getDisplayName(), meter.getCreatedAt());
+            return new MeterView(meter.getId(), meter.getExternalId(), meter.getDisplayName(),
+                meter.getOwnerSubject(), meter.getCreatedAt());
         }
     }
     public record ObservationView(UUID id, UUID meterId, Instant intervalStartUtc,
@@ -39,8 +46,14 @@ public class MeterApi {
 
     @PostMapping
     public ResponseEntity<MeterView> create(@RequestBody MeterRequest request) {
-        MeterView body = MeterView.from(service.createMeter(request.externalId(), request.displayName()));
+        MeterView body = MeterView.from(service.createMeter(
+            request.externalId(), request.displayName(), request.ownerSubject()));
         return ResponseEntity.created(URI.create("/api/v1/meters/" + body.id())).body(body);
+    }
+
+    @PatchMapping("/{meterId}/owner")
+    public MeterView assignOwner(@PathVariable UUID meterId, @RequestBody OwnerRequest request) {
+        return MeterView.from(service.assignOwner(meterId, request == null ? null : request.ownerSubject()));
     }
 
     @GetMapping

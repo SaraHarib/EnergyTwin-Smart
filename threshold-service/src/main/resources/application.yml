@@ -20,3 +20,10 @@ meter:
   url: ${METER_URL:http://localhost:8081}
 forecast:
   url: ${FORECAST_URL:http://localhost:8082}
+energytwin:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8085/realms/energytwin}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8085/realms/energytwin/protocol/openid-connect/certs}
+    token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8085/realms/energytwin/protocol/openid-connect/token}
+    internal-client-id: ${KEYCLOAK_INTERNAL_CLIENT_ID:energytwin-internal-client}
+    internal-client-secret: ${KEYCLOAK_INTERNAL_CLIENT_SECRET:}

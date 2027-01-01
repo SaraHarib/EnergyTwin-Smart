@@ -16,3 +16,7 @@ management:
     web:
       exposure:
         include: health,info
+energytwin:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8085/realms/energytwin}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8085/realms/energytwin/protocol/openid-connect/certs}

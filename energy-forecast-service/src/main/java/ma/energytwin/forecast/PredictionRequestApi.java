@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
 import java.net.URI;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,9 +21,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 public class PredictionRequestApi {
 
     private final PredictionRequestService service;
+    private final MeterAccessClient meterAccess;
 
     PredictionRequestApi(PredictionRequestService service) {
+        this(service, null);
+    }
+
+    @Autowired
+    PredictionRequestApi(PredictionRequestService service, MeterAccessClient meterAccess) {
         this.service = service;
+        this.meterAccess = meterAccess;
     }
 
     @PostMapping
@@ -31,6 +39,10 @@ public class PredictionRequestApi {
         String key,
         @RequestBody(required = false) Request request
     ) {
+        if (request != null && request.meterId() != null
+                && ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            meterAccess.requireMeterAccess(request.meterId());
+        }
         Prediction prediction = service.create(key, request);
 
         return ResponseEntity
@@ -50,6 +62,9 @@ public class PredictionRequestApi {
         @RequestParam(name = "page", defaultValue = "0") int page,
         @RequestParam(name = "size", defaultValue = "20") int size
     ) {
+        if (ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            meterAccess.requireMeterAccess(meterId);
+        }
         return service.list(meterId, page, size);
     }
 
@@ -72,7 +87,11 @@ public class PredictionRequestApi {
 
     @GetMapping("/{id}")
     public Prediction get(@PathVariable("id") UUID id) {
-        return service.get(id);
+        var found = service.getWithMeter(id);
+        if (ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            meterAccess.requireMeterAccess(found.meterId());
+        }
+        return found.prediction();
     }
 
     record Request(

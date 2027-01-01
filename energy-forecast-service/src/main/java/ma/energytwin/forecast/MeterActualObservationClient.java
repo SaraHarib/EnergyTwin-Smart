@@ -6,7 +6,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -16,8 +18,16 @@ import org.springframework.web.client.RestClientException;
 @Component
 class MeterActualObservationClient {
     private final RestClient client;
+    private final InternalTokenProvider tokens;
 
-    MeterActualObservationClient(@Value("${METER_URL:http://meter-service:8081}") String baseUrl) {
+    MeterActualObservationClient(String baseUrl) {
+        this(baseUrl, InternalTokenProvider.noop());
+    }
+
+    @Autowired
+    MeterActualObservationClient(@Value("${METER_URL:http://meter-service:8081}") String baseUrl,
+                                 InternalTokenProvider tokens) {
+        this.tokens = tokens;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(2_000);
         factory.setReadTimeout(5_000);
@@ -30,11 +40,12 @@ class MeterActualObservationClient {
         }
         ObservationPage page;
         try {
-            page = client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
+            var request = client.get().uri(builder -> builder.path("/api/v1/meters/{id}/observations")
                     .queryParam("from", hour.toString())
                     .queryParam("to", hour.plus(1, ChronoUnit.HOURS).toString())
-                    .queryParam("page", 0).queryParam("size", 2).build(meterId))
-                    .retrieve().body(ObservationPage.class);
+                    .queryParam("page", 0).queryParam("size", 2).build(meterId));
+            tokens.bearerToken().ifPresent(token -> request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+            page = request.retrieve().body(ObservationPage.class);
         } catch (RestClientException error) {
             throw new IllegalStateException("Cannot fetch the target-hour observation from Meter", error);
         }

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,11 +23,19 @@ public class ForecastApi {
     private final FastApiForecastClient inference;
     private final ForecastHistory history;
     private final ForecastExecution execution;
+    private final MeterAccessClient meterAccess;
 
     ForecastApi(FastApiForecastClient inference, ForecastHistory history, ForecastExecution execution) {
+        this(inference, history, execution, null);
+    }
+
+    @Autowired
+    ForecastApi(FastApiForecastClient inference, ForecastHistory history, ForecastExecution execution,
+                MeterAccessClient meterAccess) {
         this.inference = inference;
         this.history = history;
         this.execution = execution;
+        this.meterAccess = meterAccess;
     }
 
     @GetMapping
@@ -39,12 +48,23 @@ public class ForecastApi {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be nonnegative and size must be between 1 and 100");
         }
         validateRange(from, to);
+        if (ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            if (meterId != null) {
+                meterAccess.requireMeterAccess(meterId);
+            } else {
+                return history.listForMeters(meterAccess.ownedMeterIds(), from, to, page, size);
+            }
+        }
         return history.list(meterId, from, to, page, size);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ForecastHistory.Run> detail(@PathVariable("id") UUID id) {
-        return ResponseEntity.of(history.find(id));
+        var found = history.find(id);
+        if (found.isPresent() && ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            meterAccess.requireMeterAccess(found.get().meterId());
+        }
+        return ResponseEntity.of(found);
     }
 
     @GetMapping("/compare")
@@ -52,6 +72,13 @@ public class ForecastApi {
                                                     @RequestParam(name = "from", required = false) Instant from,
                                                     @RequestParam(name = "to", required = false) Instant to) {
         validateRange(from, to);
+        if (ForecastSecurityConfig.isRestrictedUser() && meterAccess != null) {
+            if (meterId != null) {
+                meterAccess.requireMeterAccess(meterId);
+            } else {
+                return history.compareForMeters(meterAccess.ownedMeterIds(), from, to);
+            }
+        }
         return history.compare(meterId, from, to);
     }
 

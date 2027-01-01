@@ -65,6 +65,22 @@ class AlertService {
         return new Listing(result.map(View::of).getContent(), page, size, result.getTotalElements(), result.getTotalPages());
     }
 
+    @Transactional(readOnly = true)
+    public Listing listForMeters(List<UUID> meters, AlertStatus status, int page, int size) {
+        if (page < 0 || size < 1 || size > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pagination");
+        if (meters == null || meters.isEmpty()) {
+            return new Listing(List.of(), page, size, 0, 0);
+        }
+        var pagination = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "detectedAt", "id"));
+        var result = alerts.findAll((root, query, cb) -> {
+            var predicate = root.get("meterId").in(meters);
+            if (status != null) predicate = cb.and(predicate, cb.equal(root.get("status"), status));
+            return predicate;
+        }, pagination);
+        return new Listing(result.map(View::of).getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Detail detail(UUID id) {
         Alert alert = alerts.findById(id).orElseThrow(AlertService::missing);
