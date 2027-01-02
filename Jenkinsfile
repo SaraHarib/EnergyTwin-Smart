@@ -227,11 +227,40 @@ call "%SONAR_SCANNER_HOME%\\bin\\sonar-scanner.bat" ^
         }
 
         stage('Frontend Next.js') {
-          steps {
-            dir('frontend') {
-              bat 'npm ci --no-audit --no-fund'
-              bat 'npm run build'
-              bat 'npm audit --audit-level=high'
+          stages {
+            stage('Build Frontend Next.js') {
+              steps {
+                dir('frontend') {
+                  bat 'npm ci --no-audit --no-fund'
+                  bat 'npm run build'
+                  bat 'npm audit --audit-level=high'
+                }
+              }
+            }
+            stage('SonarQube Analysis Frontend Next.js') {
+              when {
+                expression { return params.ENABLE_SONAR }
+              }
+              steps {
+                script {
+                  def scannerHome = tool 'SonarScanner'
+                  dir('frontend') {
+                    withEnv(["SONAR_SCANNER_HOME=${scannerHome}"]) {
+                      withAnalysisCredentials {
+                        bat '''@echo off
+call "%SONAR_SCANNER_HOME%\\bin\\sonar-scanner.bat" ^
+  -Dsonar.projectKey=energytwin-frontend ^
+  -Dsonar.projectName=EnergyTwin-Frontend ^
+  -Dsonar.sources=. ^
+  "-Dsonar.exclusions=**/node_modules/**,**/.next/**,**/.scannerwork/**,**/out/**,**/coverage/**,**/next-env.d.ts" ^
+  -Dsonar.qualitygate.wait=true ^
+  -Dsonar.qualitygate.timeout=900
+'''
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
