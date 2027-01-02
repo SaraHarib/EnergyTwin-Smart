@@ -38,10 +38,10 @@ The recorded demo uses a synthetic residential meter, **DEMO Maison Marrakech**,
 ### Mobile application
 
 <p align="center">
-  <img src="docs/assets/mobile-home.webp" alt="Home and measured consumption summary" width="205">
-  <img src="docs/assets/mobile-consumption.webp" alt="Hourly consumption chart" width="205">
-  <img src="docs/assets/mobile-estimate.webp" alt="Automatically selected consumption estimate" width="205">
-  <img src="docs/assets/mobile-alert.webp" alt="Threshold-based consumption alert" width="205">
+  <img src="docs/assets/mobile-home.webp" alt="Home and measured consumption summary" height="400">
+  <img src="docs/assets/mobile-consumption.webp" alt="Hourly consumption chart" height="400">
+  <img src="docs/assets/mobile-estimate.webp" alt="Automatically selected consumption estimate" height="400">
+  <img src="docs/assets/mobile-alert.webp" alt="Threshold-based consumption alert" height="400">
 </p>
 
 ## Features
@@ -59,7 +59,7 @@ The recorded demo uses a synthetic residential meter, **DEMO Maison Marrakech**,
 
 ## Architecture
 
-![EnergyTwin Smart microservices architecture](docs/assets/architecture.png)
+![EnergyTwin Smart microservices architecture with RabbitMQ producer, consumer and FastAPI inference](docs/assets/architecture-rabbitmq.webp)
 
 The Docker Compose deployment contains eight containers when the model and messaging overlays are enabled. Flutter runs separately on a device, emulator or Windows desktop. The business services own separate logical PostgreSQL databases; the gateway exposes REST interfaces and RabbitMQ transports asynchronous forecast work.
 
